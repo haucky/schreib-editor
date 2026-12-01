@@ -1,0 +1,51 @@
+# Schreiben – Editor
+
+Markdown-Editor als PWA für wissenschaftliches Schreiben mit Zotero und Claude Code. Er arbeitet direkt
+auf einem lokalen Schreib-Ordner (`CLAUDE.md`, `projekte/<name>/text|notizen`, `literatur.bib`,
+`zitate.json`) über die File System Access API – Texte verlassen den Computer nicht.
+
+**Ausprobieren ohne Ordner:** `index.html?demo`
+
+## Was er kann
+
+- **Live-Vorschau** wie in Obsidian (CodeMirror 6): Markdown gerendert, Quelltext nur am Cursor.
+- **Vorschläge (CriticMarkup)** `{++ ++}` `{-- --}` `{~~alt~>neu~~}` mit ✓/✗ im Text und im Panel;
+  Kommentare `{>> <<}` sichtbar mit „Erledigt“. Alt+Enter / Alt+⌫ am Cursor. Bewusst kein „alle annehmen“.
+- **Zitat-Codes** `{{KEY}}` (Schlüssel einer Zotero-Markierung) erscheinen als Zitat mit Quelle; Karte
+  mit Kommentar und Link `zotero://open-pdf/…` direkt zur Stelle. Panel „Zitate“ listet alle
+  Markierungen des Projekts, zeigt, welche im Text stehen, und fügt Codes ein.
+- **Pandoc-Zitate** `[@key, S]` hervorgehoben, Schlüssel ohne Eintrag in `literatur.bib` rot.
+- **Wellen** (1 Ideen · 2 Fragen · 3 Antworten & Belege · 4 Überarbeiten) pro Projekt
+  (`Aktuelle Welle: N` in der Projekt-`CLAUDE.md`) und pro Datei (`<!-- welle: N -->`).
+- **Gliederung** aus den Überschriften, Fragen (`## Frage: …?`) markiert, Abschnitte per Drag & Drop umordnen.
+- **Projektinfo**: Abgabe (Resttage), Wörter gegenüber Umfang, offene Vorschläge pro Datei.
+- **Zusammenarbeit mit Claude Code**: speichert automatisch, lädt Änderungen von außen nach,
+  meldet einen Konflikt statt zu überschreiben.
+- Solarized hell/dunkel, offline-fähig, installierbar.
+
+Braucht Chrome oder Edge am Computer (File System Access API).
+
+## Aufbau
+
+Vanilla-JS-Module, kein Build-Schritt. CodeMirror liegt gebündelt in `vendor/codemirror.js`
+(neu bauen: `vendor/codemirror/build.sh`). Design, Dateizugriff, Typografie und Service Worker
+stammen aus [picker](https://github.com/haucky/picker).
+
+| Datei | Inhalt |
+|---|---|
+| `app.js` | Oberfläche, Projekte, Speichern, Abgleich mit der Platte, Panels |
+| `editor.js` | CodeMirror mit Live-Vorschau, CriticMarkup, Zitat-Codes |
+| `critic.js` | CriticMarkup finden, annehmen, ablehnen |
+| `projekt.js` | Wellen, `projekt.yaml`, Gliederung, Wörter, Codes, `.bib` |
+| `fs.js` | Ordnerzugriff, Rechte, Demo-Ordner im Speicher |
+| `demo.js` | Beispielprojekt für `?demo` |
+
+## Tests
+
+```bash
+node tests/logik.test.mjs                       # critic.js, projekt.js
+python3 -m http.server 8765                      # dann im Browser:
+open "http://localhost:8765/?demo&selftest"      # Ergebnis im Seitentitel/der Konsole
+```
+
+Nach Änderungen an der App-Shell `CACHE` in `service-worker.js` hochzählen.

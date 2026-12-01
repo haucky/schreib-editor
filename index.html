@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Schreiben</title>
+  <meta name="description" content="Markdown-Editor für wissenschaftliches Schreiben mit Zotero und Claude Code.">
+  <meta name="theme-color" content="#fdf6e3">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try { const t = localStorage.getItem('theme'); document.documentElement.dataset.theme = t === 'dark' || t === 'auto' ? t : 'light'; } catch {}
+  </script>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Start: Ordner wählen -->
+  <section id="start" class="start" hidden>
+    <div class="start-box">
+      <h1>Schreiben</h1>
+      <p class="lead">Markdown-Editor für deine Schreibprojekte – mit Zotero-Zitaten und Vorschlägen von Claude.</p>
+      <div id="unsupported" class="notice" hidden>
+        <strong>Dieser Browser kann nicht auf Ordner zugreifen.</strong>
+        <p>Bitte Google Chrome (oder Edge) am Computer verwenden.</p>
+      </div>
+      <button id="btn-resume" class="btn primary" hidden></button>
+      <button id="btn-pick" class="btn">Schreib-Ordner wählen …</button>
+      <p class="hint">Wähle den Ordner, in dem <code>CLAUDE.md</code> und <code>projekte/</code> liegen
+        (z.&nbsp;B. <code>~/CODE/schreiben</code>). Deine Texte bleiben auf deinem Computer – diese Seite
+        liest und schreibt sie direkt dort.</p>
+      <p class="hint"><a href="?demo">Ohne Ordner ausprobieren (Demo)</a></p>
+      <p id="start-error" class="error" hidden></p>
+    </div>
+  </section>
+
+  <!-- App -->
+  <div id="app" class="app" hidden>
+    <aside id="sidebar" class="sidebar">
+      <div class="side-head">
+        <select id="projekt-select" class="projekt-select" aria-label="Projekt"></select>
+      </div>
+      <div id="projekt-info" class="projekt-info"></div>
+      <nav id="dateien" class="dateien"></nav>
+      <div class="side-foot">
+        <button id="btn-theme" class="link-btn" title="Hell / Dunkel / Automatisch"></button>
+        <button id="btn-folder" class="link-btn" title="Anderen Ordner wählen">Ordner</button>
+        <span id="demo-badge" class="demo-badge" hidden>Demo</span>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div id="perm-bar" class="bar warn" hidden>
+        <span>Der Browser braucht wieder Zugriff auf den Ordner.</span>
+        <button id="btn-perm" class="btn small">Zugriff erlauben</button>
+      </div>
+      <div id="conflict-bar" class="bar warn" hidden>
+        <span>Die Datei wurde außerhalb des Editors geändert (z.&nbsp;B. von Claude), während du ungespeicherte Änderungen hast.</span>
+        <button id="btn-take-disk" class="btn small">Version von der Platte laden</button>
+        <button id="btn-keep-mine" class="btn small">Meine behalten</button>
+      </div>
+      <header class="doc-head">
+        <button id="btn-side" class="icon-btn" title="Seitenleiste (⌘\)" aria-label="Seitenleiste">☰</button>
+        <div class="doc-title">
+          <div id="doc-path" class="doc-path"></div>
+          <div id="doc-welle" class="doc-welle"></div>
+        </div>
+        <select id="welle-select" class="welle-select" aria-label="Welle dieser Datei" title="Welle dieser Datei"></select>
+        <span id="save-state" class="save-state"></span>
+        <button id="btn-panel" class="icon-btn" title="Seitenpanel (⌘.)" aria-label="Seitenpanel">◧</button>
+      </header>
+      <div id="scroller" class="scroller">
+        <div id="editor" class="md-editor"></div>
+        <div id="empty" class="empty" hidden>Wähle links eine Datei.</div>
+      </div>
+    </main>
+
+    <aside id="panel" class="panel">
+      <div class="tabs" role="tablist">
+        <button class="tab" data-tab="gliederung" role="tab">Gliederung</button>
+        <button class="tab" data-tab="vorschlaege" role="tab">Vorschläge <span id="count-vorschlaege" class="count"></span></button>
+        <button class="tab" data-tab="zitate" role="tab">Zitate</button>
+      </div>
+      <div id="panel-body" class="panel-body"></div>
+    </aside>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
