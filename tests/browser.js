@@ -15,7 +15,12 @@ export async function run({ S, save, poll, openFile, renderPanel, fsx }) {
 
     // Live-Vorschau: Zitat-Code als Zitat, Vorschlag mit Knöpfen, Kommentar mit „Erledigt“
     const dom = document.querySelector('.md-editor');
-    check('Zitat-Code gerendert', dom.querySelector('.cm-zitat .cm-zitat-text')?.textContent.includes('faster bonding'));
+    check('Wörtliches Zitat gerendert', dom.querySelector('.cm-beleg-direkt .cm-zitat-text')?.textContent.includes('faster bonding'));
+    check('Autor im Satz', dom.querySelector('.cm-beleg-autor-text')?.textContent === 'Pearce u. a. (2015, S. 1)',
+      dom.querySelector('.cm-beleg-autor-text')?.textContent);
+    check('Mehrere Stellen', [...dom.querySelectorAll('.cm-beleg-text')].some((x) => x.textContent === '(vgl. Pearce u. a. 2015, S. 1; Daykin u. a. 2018, S. 1)'),
+      [...dom.querySelectorAll('.cm-beleg-text')].map((x) => x.textContent).join(' | '));
+    check('Karte mit beiden Zitaten', [...dom.querySelectorAll('.cm-beleg-indirekt .cm-card-quote')].length >= 2);
     check('Vorschlag mit ✓/✗', dom.querySelectorAll('.cm-crit-actions button').length >= 2);
     check('Kommentar sichtbar', dom.querySelector('.cm-kommentar-text')?.textContent.includes('Fachbegriff'));
 
@@ -60,10 +65,16 @@ export async function run({ S, save, poll, openFile, renderPanel, fsx }) {
     document.getElementById('panel-body').innerHTML = '';
     renderPanel();
     const body = document.getElementById('panel-body');
-    check('Zitate-Panel', body.textContent.includes('Pearce et al. 2015') && body.querySelector('.benutzt'));
+    check('Zitate-Panel', body.textContent.includes('Pearce u. a. 2015') && body.querySelector('.benutzt'));
     ed.jumpTo(ed.value.length);
-    body.querySelector('button[data-ins*="DEMOGELB"]').click();
-    check('Code eingefügt', ed.value.includes('{{DEMOGELB}}'));
+    ed.insert('\nNeuer Satz ');
+    body.querySelector('button[data-code="RIPPPAXD"][data-art="beleg"]').click();
+    check('Beleg eingefügt', ed.value.endsWith('Neuer Satz ((RIPPPAXD))'), ed.value.slice(-40));
+    body.querySelector('button[data-code="DEMOGELB"][data-art="beleg"]').click();
+    check('Stelle zum Beleg hinzugefügt', ed.value.endsWith('Neuer Satz ((RIPPPAXD; DEMOGELB))'), ed.value.slice(-40));
+    ed.insert('. ');
+    body.querySelector('button[data-code="DEMOGELB"][data-art="autor"]').click();
+    check('Autor im Satz eingefügt', ed.value.endsWith('((@DEMOGELB))'), ed.value.slice(-40));
 
     // Vorschläge-Panel
     S.tab = 'vorschlaege';
@@ -81,6 +92,16 @@ export async function run({ S, save, poll, openFile, renderPanel, fsx }) {
     items[1].dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
     const v = ed.value;
     check('Abschnitt verschoben', v.indexOf('Wie lief die Singpause') < v.indexOf('Was weiß man'), v.slice(0, 200));
+
+    // Querverweis [Fazit](#fazit) springt in die andere Datei, ohne Seitenwechsel
+    ed.jumpTo(0);
+    await new Promise((r) => setTimeout(r, 50));
+    const link = [...document.querySelectorAll('.md-editor .cm-weblink')].find((a) => a.getAttribute('href') === '#fazit');
+    const vorher = location.href;
+    link.click();
+    await new Promise((r) => setTimeout(r, 100));
+    check('Querverweis öffnet Kapitel', S.file.path.endsWith('03-fazit.md') && location.href === vorher, S.file.path);
+    await openFile(path);
 
     // Neue Datei per Wechsel: andere Datei öffnen speichert vorher
     await openFile(`${dir}/text/01-einleitung.md`);

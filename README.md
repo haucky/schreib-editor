@@ -11,9 +11,12 @@ auf einem lokalen Schreib-Ordner (`CLAUDE.md`, `projekte/<name>/text|notizen`, `
 - **Live-Vorschau** wie in Obsidian (CodeMirror 6): Markdown gerendert, Quelltext nur am Cursor.
 - **Vorschläge (CriticMarkup)** `{++ ++}` `{-- --}` `{~~alt~>neu~~}` mit ✓/✗ im Text und im Panel;
   Kommentare `{>> <<}` sichtbar mit „Erledigt“. Alt+Enter / Alt+⌫ am Cursor. Bewusst kein „alle annehmen“.
-- **Zitat-Codes** `{{KEY}}` (Schlüssel einer Zotero-Markierung) erscheinen als Zitat mit Quelle; Karte
-  mit Kommentar und Link `zotero://open-pdf/…` direkt zur Stelle. Panel „Zitate“ listet alle
-  Markierungen des Projekts, zeigt, welche im Text stehen, und fügt Codes ein.
+- **Belege aus Zotero-Markierungen**: `((KEY))` → „(vgl. Pearce u. a. 2015, S. 1)“, `((K1; K2))` mehrere
+  Stellen, `((@KEY))` Autor im Satz, `„((KEY))“` wörtlich – angezeigt wie im PDF; beim Drüberfahren der
+  markierte Originaltext und `zotero://open-pdf/…` direkt zur Stelle. Panel „Zitate“ listet alle Markierungen,
+  zeigt, welche im Text stehen, und fügt Belege ein („Beleg“ direkt hinter einem Beleg ergänzt ihn).
+  „vgl.“ aus `projekt.yaml` → `beleg_praefix`.
+- **Querverweise** `[Text](#sec:x)` springen zur Überschrift, auch in anderen Kapiteln.
 - **Pandoc-Zitate** `[@key, S]` hervorgehoben, Schlüssel ohne Eintrag in `literatur.bib` rot.
 - **Wellen** (1 Ideen · 2 Fragen · 3 Antworten & Belege · 4 Überarbeiten) pro Projekt
   (`Aktuelle Welle: N` in der Projekt-`CLAUDE.md`) und pro Datei (`<!-- welle: N -->`).

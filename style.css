@@ -222,6 +222,10 @@ code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-si
 }
 .md-editor .cm-zitat-bad .cm-zitat-src { color: var(--red); margin-left: 0; }
 .md-editor .cm-zitat-bad .cm-zitat-src::before { background: var(--red); }
+.md-editor .cm-beleg-text, .md-editor .cm-beleg-autor-text {
+  color: var(--violet); border-bottom: 1px dotted var(--zf, var(--violet)); cursor: text;
+}
+.md-editor .cm-card-sep { border-top: 1px solid var(--line); margin: 4px 0 2px; }
 .md-editor .cm-code-src { color: var(--violet); font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .85em; }
 
 /* Vorschläge (CriticMarkup) */

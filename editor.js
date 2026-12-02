@@ -12,14 +12,13 @@ import {
 } from './vendor/codemirror.js';
 import { smartTypography } from './typography.js';
 import { findCritic, resolveChange } from './critic.js';
-import { WELLEN } from './projekt.js';
+import { WELLEN, belegeIn, belegText, STANDARD_PRAEFIX } from './projekt.js';
 
 const markdownLang = new LanguageSupport(new Language(defineLanguageFacet(), markdownParser.configure([GFM]), [], 'markdown'));
 
 const INLINE_HIDE = { Emphasis: 'cm-em', StrongEmphasis: 'cm-strong', Strikethrough: 'cm-strike', InlineCode: 'cm-icode' };
 const INLINE_MARKS = new Set(['EmphasisMark', 'CodeMark', 'StrikethroughMark']);
 const CODE_NODES = new Set(['InlineCode', 'FencedCode', 'CodeBlock', 'CodeText']);
-const CODE_RE = /\{\{([A-Z0-9]{8})(?:\|(beleg|vgl))?\}\}/g;
 const WELLE_RE = /^<!--\s*welle:\s*(\d)\s*-->/;
 const BRACKET_CITE_RE = /\[[^[\]\n]*?@[^[\]\n]*?\]/g;
 const BARE_CITE_RE = /(?<![\w.[@-])(-?@)([\p{L}\p{N}_][\p{L}\p{N}_:.#$%&+?<>~/-]*[\p{L}\p{N}_])/gu;
@@ -48,10 +47,17 @@ class HrWidget extends WidgetType {
 }
 
 class WebLinkWidget extends WidgetType {
-  constructor(text, href) { super(); this.text = text; this.href = href; }
+  constructor(text, href, openAnchor) { super(); this.text = text; this.href = href; this.openAnchor = openAnchor; }
   eq(o) { return o.text === this.text && o.href === this.href; }
   toDOM() {
     const a = el('a', 'cm-weblink', this.text);
+    if (this.href.startsWith('#')) {
+      // Querverweis auf eine Überschrift ({#sec:x}): im Editor hinspringen, nicht navigieren
+      a.href = this.href;
+      a.title = `Springt zu ${this.href}`;
+      a.addEventListener('click', (e) => { stop(e); this.openAnchor?.(this.href.slice(1)); });
+      return a;
+    }
     a.href = /^www\./i.test(this.href) ? 'https://' + this.href : this.href;
     a.target = '_blank';
     a.rel = 'noopener';
@@ -80,31 +86,47 @@ function card(...children) {
   return c;
 }
 
-class ZitatWidget extends WidgetType {
-  constructor(code, variante, z) { super(); this.code = code; this.variante = variante; this.z = z; this.sig = JSON.stringify(z); }
-  eq(o) { return o.code === this.code && o.variante === this.variante && o.sig === this.sig; }
+/** Beleg aus Zotero-Markierungen: ((KEY)) / ((@KEY)) / „((KEY))“ – angezeigt wie im PDF, Karte mit Zitaten. */
+class BelegWidget extends WidgetType {
+  constructor(form, codes, zs, praefix) {
+    super();
+    this.form = form; this.codes = codes; this.zs = zs; this.praefix = praefix;
+    this.sig = JSON.stringify([form, codes, zs, praefix]);
+  }
+  eq(o) { return o.sig === this.sig; }
   toDOM() {
-    const z = this.z;
-    const wrap = el('span', 'cm-zitat' + (z ? '' : ' cm-zitat-bad'));
-    if (!z) {
-      wrap.append(el('span', 'cm-zitat-src', `{{${this.code}}} unbekannt`));
+    const fehlt = this.codes.filter((c, i) => !this.zs[i]);
+    const wrap = el('span', `cm-zitat cm-beleg-${this.form}` + (fehlt.length ? ' cm-zitat-bad' : ''));
+    if (fehlt.length) {
+      wrap.append(el('span', 'cm-zitat-src', `((${fehlt.join('; ')})) unbekannt`));
       wrap.append(card(el('span', 'cm-card-text',
         'Keine Markierung mit diesem Schlüssel in zitate.json. Im Terminal `make zitate` ausführen – fehlt sie dann noch, liegt die Quelle nicht in der Projekt-Sammlung.')));
       return wrap;
     }
-    wrap.style.setProperty('--zf', z.farbe || 'var(--violet)');
-    const seite = z.seite ? `, ${z.seite}` : '';
-    if (!this.variante) wrap.append(el('span', 'cm-zitat-text', `„${(z.text || '').trim().replace(/[\s:;,]+$/, '')}“`));
-    wrap.append(el('span', 'cm-zitat-src', `${this.variante === 'vgl' ? 'vgl. ' : ''}${z.kurz || '@' + z.citekey}${seite}`));
-    const link = el('a', 'cm-card-btn', 'In Zotero zeigen ↗');
-    link.href = z.link;
-    wrap.append(card(
-      el('span', 'cm-card-head', `@${z.citekey} · S. ${z.seite || '?'} · ${z.farbname || 'Markierung'}`),
-      this.variante ? el('span', 'cm-card-quote', `„${(z.text || '').trim()}“`) : null,
-      z.kommentar ? el('span', 'cm-card-text', `→ ${z.kommentar}`) : null,
-      el('span', 'cm-card-actions', null),
-    ));
-    wrap.querySelector('.cm-card-actions').append(link);
+    const zs = this.zs;
+    wrap.style.setProperty('--zf', zs[0].farbe || 'var(--violet)');
+    const anzeige = belegText(this.form, zs, this.praefix);
+    if (this.form === 'direkt') {
+      wrap.append(el('span', 'cm-zitat-text', `„${(zs[0].text || '').trim().replace(/[\s:;,]+$/, '')}“`));
+      wrap.append(el('span', 'cm-zitat-src', anzeige));
+    } else if (this.form === 'autor') {
+      wrap.append(el('span', 'cm-beleg-autor-text', anzeige));
+    } else {
+      wrap.append(el('span', 'cm-beleg-text', anzeige));
+    }
+    const teile = [];
+    zs.forEach((z, i) => {
+      if (i) teile.push(el('span', 'cm-card-sep'));
+      teile.push(el('span', 'cm-card-head', `@${z.citekey} · S. ${z.seite || '?'} · ${z.farbname || 'Markierung'}`));
+      if (z.text) teile.push(el('span', 'cm-card-quote', `„${z.text.trim()}“`));
+      if (z.kommentar) teile.push(el('span', 'cm-card-text', `→ ${z.kommentar}`));
+      const actions = el('span', 'cm-card-actions');
+      const link = el('a', 'cm-card-btn', 'In Zotero zeigen ↗');
+      link.href = z.link;
+      actions.append(link);
+      teile.push(actions);
+    });
+    wrap.append(card(...teile));
     return wrap;
   }
   ignoreEvent(e) { return !!e.target.closest?.('.cm-card'); }
@@ -293,7 +315,7 @@ function livePreview(ctx) {
               // [Text](#sec:x) Querverweis oder Web-Link; [..@key..] ohne Ziel ist ein Zitat → unten
               if (href && textEnd != null && !touches(node.from, node.to)) {
                 const shown = state.doc.sliceString(node.from + 1, textEnd) || href;
-                replace(node.from, node.to, { widget: new WebLinkWidget(shown, href) });
+                replace(node.from, node.to, { widget: new WebLinkWidget(shown, href, ctx.openAnchor) });
               }
               return false;
             }
@@ -331,13 +353,12 @@ function livePreview(ctx) {
 
       const skip = (pos) => inAny(code, pos) || inAny(comments, pos);
 
-      // 4. Zitat-Codes
-      for (const m of doc.matchAll(CODE_RE)) {
-        const a = m.index;
-        const b = a + m[0].length;
-        if (skip(a)) continue;
-        if (touches(a, b)) { mark(a, b, 'cm-code-src'); continue; }
-        replace(a, b, { widget: new ZitatWidget(m[1], m[2] || '', zitate[m[1]] || null) });
+      // 4. Belege aus Zotero-Markierungen
+      const praefix = ctx.praefix();
+      for (const b of belegeIn(doc)) {
+        if (skip(b.from)) continue;
+        if (touches(b.from, b.to)) { mark(b.from, b.to, 'cm-code-src'); continue; }
+        replace(b.from, b.to, { widget: new BelegWidget(b.form, b.codes, b.codes.map((c) => zitate[c] || null), praefix) });
       }
 
       // 5. Pandoc-Zitate
@@ -413,10 +434,16 @@ function continueList(view) {
 
 /**
  * opts: { parent, doc, onChange(text), onCursor(pos), save(), placeholder,
- *         zitate() → { CODE: {…} }, bib() → Set<citekey> }
+ *         zitate() → { CODE: {…} }, bib() → Set<citekey>, praefix() → "vgl." | "",
+ *         openAnchor(id) – Querverweis [Text](#id) angeklickt }
  */
 export function createEditor(opts) {
-  const ctx = { zitate: opts.zitate || (() => ({})), bib: opts.bib || (() => new Set()) };
+  const ctx = {
+    zitate: opts.zitate || (() => ({})),
+    bib: opts.bib || (() => new Set()),
+    praefix: opts.praefix || (() => STANDARD_PRAEFIX),
+    openAnchor: opts.openAnchor,
+  };
   const extensions = () => [
     markdownLang,
     history(),

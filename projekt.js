@@ -9,7 +9,13 @@ export const WELLEN = {
   4: { name: 'Überarbeiten', claude: 'Gegenlesen; auf Wunsch Wort- und Satzvorschläge zum Annehmen/Ablehnen.' },
 };
 
-export const CODE_RE = /\{\{([A-Z0-9]{8})(?:\|(beleg|vgl))?\}\}/g;
+/**
+ * Belege aus Zotero-Markierungen (Schlüssel aus 8 Zeichen, siehe tools/zitate.py im Schreib-Ordner):
+ *   ((KEY))  indirekt → (vgl. Autor Jahr, S.)     ((KEY; KEY2))  mehrere Stellen
+ *   ((@KEY)) Autor im Satz → Autor (Jahr, S.)      „((KEY))“      wörtliches Zitat
+ */
+export const CODE_RE = /([„"“«])?\(\((@)?([A-Z0-9]{8}(?:\s*;\s*[A-Z0-9]{8})*)\)\)([“"”»])?/g;
+export const STANDARD_PRAEFIX = 'vgl.';
 const WELLE_RE = /^<!--\s*welle:\s*(\d)\s*-->[ \t]*\n?/;
 
 /** Flaches projekt.yaml (eine Zeile `schluessel: "wert"`), wie tools/projekte.py. */
@@ -60,19 +66,73 @@ export function umfangWoerter(claudeMd) {
 /** Wörter, wie sie im PDF stehen: ohne HTML-Kommentare, offene Vorschläge abgelehnt, Codes als 1 Zitat. */
 export function woerter(text) {
   let t = rejectAll(text || '').replace(/<!--[\s\S]*?-->/g, ' ');
-  t = t.replace(CODE_RE, ' Zitat ').replace(/\[[^\]]*@[^\]]*\]/g, ' ').replace(/\{#[^}]*\}/g, ' ');
+  t = t.replace(CODE_RE, ' Beleg ').replace(/\[[^\]]*@[^\]]*\]/g, ' ').replace(/\{#[^}]*\}/g, ' ');
   return (t.match(/[\p{L}\p{N}]+(?:[-'’][\p{L}\p{N}]+)*/gu) || []).length;
 }
 
-/** Zitat-Codes im Text (außerhalb von HTML-Kommentaren): [{ code, variante, from, to }]. */
-export function codesIn(text) {
+/**
+ * Belege im Text (außerhalb von HTML-Kommentaren):
+ * [{ from, to, codes, form: 'indirekt'|'autor'|'direkt' }] – from/to umfassen beim wörtlichen Zitat die
+ * Anführungszeichen, sonst nur die Klammern (ein einzelnes Anführungszeichen bleibt normaler Text).
+ */
+export function belegeIn(text) {
   const skip = commentRanges(text);
   const out = [];
   for (const m of text.matchAll(CODE_RE)) {
     if (skip.some(([a, b]) => m.index >= a && m.index < b)) continue;
-    out.push({ code: m[1], variante: m[2] || '', from: m.index, to: m.index + m[0].length });
+    const codes = m[3].split(/\s*;\s*/);
+    const direkt = !!(m[1] && m[4] && !m[2] && codes.length === 1);
+    const from = direkt || !m[1] ? m.index : m.index + 1;
+    const to = direkt || !m[4] ? m.index + m[0].length : m.index + m[0].length - 1;
+    out.push({ from, to, codes, form: direkt ? 'direkt' : m[2] ? 'autor' : 'indirekt' });
   }
   return out;
+}
+
+/** Alle Codes einzeln: [{ code, form, from, to }]. */
+export function codesIn(text) {
+  return belegeIn(text).flatMap((b) => b.codes.map((code) => ({ code, form: b.form, from: b.from, to: b.to })));
+}
+
+const autorVon = (z) => z.autor || (z.kurz || '').replace(/\s+\S+$/, '').replace(' et al.', ' u. a.') || '@' + z.citekey;
+const jahrVon = (z) => z.jahr || (/(\d{4}|o\. J\.)$/.exec(z.kurz || '') || [])[1] || '';
+
+/** [[z, seiten], …] je Quelle in Reihenfolge des Auftretens; Seiten einer Quelle zusammengefasst. */
+export function belegGruppen(zs) {
+  const map = new Map();
+  for (const z of zs) {
+    if (!map.has(z.citekey)) map.set(z.citekey, [z, []]);
+    const seiten = map.get(z.citekey)[1];
+    if (z.seite && !seiten.includes(z.seite)) seiten.push(z.seite);
+  }
+  return [...map.values()].map(([z, s]) => [z, s.join(', ')]);
+}
+
+/** Anzeige wie im PDF: „(vgl. Pearce u. a. 2015, S. 1)“, „Pearce u. a. (2015, S. 1)“, „(Pearce u. a. 2015, S. 1)“. */
+export function belegText(form, zs, praefix = STANDARD_PRAEFIX) {
+  const g = belegGruppen(zs);
+  const s = (seiten) => (seiten ? `, S. ${seiten}` : '');
+  if (form === 'autor') return g.map(([z, seiten]) => `${autorVon(z)} (${jahrVon(z)}${s(seiten)})`).join(' und ');
+  const teile = g.map(([z, seiten]) => `${autorVon(z)} ${jahrVon(z)}${s(seiten)}`).join('; ');
+  return `(${form === 'indirekt' && praefix ? praefix + ' ' : ''}${teile})`;
+}
+
+/** Pandoc-/LaTeX-artiger Anker einer Überschrift: {#id} oder automatisch aus dem Text (wie Pandoc). */
+export function ankerVon(titelZeile) {
+  const m = /\{#([^}\s]+)[^}]*\}\s*$/.exec(titelZeile);
+  if (m) return m[1];
+  return titelZeile.replace(/^#+\s*/, '').trim().toLowerCase()
+    .replace(/[^\p{L}\p{N}\s_.-]/gu, '').replace(/\s+/g, '-').replace(/^[^\p{L}]+/u, '');
+}
+
+/** Position der Überschrift mit Anker `id` im Text oder -1. */
+export function findeAnker(text, id) {
+  let pos = 0;
+  for (const line of text.split('\n')) {
+    if (/^#{1,6}\s/.test(line) && ankerVon(line) === id) return pos;
+    pos += line.length + 1;
+  }
+  return -1;
 }
 
 /** Zitierschlüssel aus einer .bib (wie tools/projekte.py bib_schluessel). */

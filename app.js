@@ -8,7 +8,7 @@ import { createEditor } from './editor.js';
 import { findCritic, ARTEN } from './critic.js';
 import {
   WELLEN, parseYamlFlat, projektWelle, dateiWelle, welleChange, umfangWoerter, woerter, codesIn, bibKeys,
-  outline, canMove, moveSection, tageBis,
+  outline, canMove, moveSection, tageBis, findeAnker, STANDARD_PRAEFIX,
 } from './projekt.js';
 import { applyTheme, getTheme, nextTheme, THEMES } from './theme.js';
 
@@ -132,6 +132,8 @@ async function start() {
     save: () => save(),
     zitate: () => S.p?.zitate || {},
     bib: () => S.p?.bib || new Set(),
+    praefix: () => S.p?.cfg.beleg_praefix ?? STANDARD_PRAEFIX,
+    openAnchor,
   });
   try {
     await loadProjektListe();
@@ -194,7 +196,7 @@ async function refreshProjekt() {
   let changed = false;
   let marks = false;
   const yaml = await readIfChanged(`${p.dir}/projekt.yaml`);
-  if (yaml !== undefined) { p.cfg = parseYamlFlat(yaml || ''); changed = true; }
+  if (yaml !== undefined) { p.cfg = parseYamlFlat(yaml || ''); changed = marks = true; }
   const claude = await readIfChanged(`${p.dir}/CLAUDE.md`);
   if (claude !== undefined) { p.claude = claude || ''; p.inhalte.set(`${p.dir}/CLAUDE.md`, p.claude); changed = true; }
   const bib = await readIfChanged(`${p.dir}/literatur.bib`);
@@ -358,6 +360,34 @@ async function neueDatei(art) {
   await refreshProjekt();
   await openFile(path);
   S.editor.jumpTo(S.editor.value.length);
+}
+
+/** Querverweis [Text](#id): zur Überschrift springen – in dieser Datei oder einem anderen Kapitel. */
+async function openAnchor(id) {
+  const hier = findeAnker(S.editor.value, id);
+  if (hier >= 0) return S.editor.jumpTo(hier);
+  for (const path of S.p.text) {
+    const pos = findeAnker(textOf(path), id);
+    if (pos >= 0) {
+      await openFile(path);
+      if (S.file?.path === path) S.editor.jumpTo(pos);
+      return;
+    }
+  }
+  toast(`Keine Überschrift mit dem Anker #${id} gefunden.`);
+}
+
+/** Code an der Cursorposition einfügen; „Beleg“ direkt hinter einem Beleg ((…)) wird in ihn aufgenommen. */
+function belegEinfuegen(code, art) {
+  const view = S.editor.view;
+  const pos = view.state.selection.main.head;
+  const davor = view.state.doc.sliceString(Math.max(0, pos - 300), pos);
+  if (art === 'beleg' && /\(\(@?[A-Z0-9]{8}(?:\s*;\s*[A-Z0-9]{8})*\)\)$/.test(davor)) {
+    view.dispatch({ changes: { from: pos - 2, insert: `; ${code}` }, selection: { anchor: pos + code.length + 2 }, userEvent: 'input' });
+    view.focus();
+    return;
+  }
+  S.editor.insert(art === 'autor' ? `((@${code}))` : art === 'woertlich' ? `„((${code}))“` : `((${code}))`);
 }
 
 /* ---------- Darstellung ---------- */
@@ -564,7 +594,8 @@ function renderZitate(body) {
     if (!gruppen.has(a.citekey)) gruppen.set(a.citekey, []);
     gruppen.get(a.citekey).push([code, a]);
   }
-  const html = [`<p class="panel-hint">Einfügen setzt den Code an den Cursor. Beim Bauen wird daraus „Zitat“ [@key, S].
+  const html = [`<p class="panel-hint"><b>Beleg</b> setzt <code>((Code))</code> → (vgl. Autor Jahr, S.) – steht der Cursor direkt
+    hinter einem Beleg, kommt die Stelle dazu. <b>Autor im Satz</b> → Autor (Jahr, S.). <b>Wörtlich</b> → „Zitat“ (Autor Jahr, S.).
     ${S.p.zitateErzeugt ? `Stand: ${esc(S.p.zitateErzeugt.replace('T', ' '))} (<code>make zitate</code> aktualisiert).` : ''}</p>`];
   for (const [ck, liste] of gruppen) {
     html.push(`<div class="zitat-quelle">${esc(liste[0][1].kurz || ck)} <span class="muted">@${esc(ck)}</span></div>`);
@@ -576,8 +607,9 @@ function renderZitate(body) {
         ${a.text ? `<div class="zitat-text">„${esc(a.text)}“</div>` : ''}
         ${a.kommentar ? `<div class="kom">→ ${esc(a.kommentar)}</div>` : ''}
         <div class="karte-aktionen">
-          <button data-ins="{{${esc(code)}}}" ${S.file ? '' : 'disabled'}>Zitat einfügen</button>
-          <button data-ins="{{${esc(code)}|beleg}}" ${S.file ? '' : 'disabled'}>Nur Beleg</button>
+          <button data-code="${esc(code)}" data-art="beleg" ${S.file ? '' : 'disabled'}>Beleg</button>
+          <button data-code="${esc(code)}" data-art="autor" ${S.file ? '' : 'disabled'}>Autor im Satz</button>
+          <button data-code="${esc(code)}" data-art="woertlich" ${S.file ? '' : 'disabled'}>Wörtlich</button>
           <a href="${esc(a.link)}" title="Stelle in Zotero öffnen">Zotero ↗</a>
         </div></div>`);
     }
@@ -585,8 +617,8 @@ function renderZitate(body) {
   if (!gruppen.size) html.push('<p class="leer">Nichts gefunden.</p>');
   body.querySelector('.zitat-liste').innerHTML = html.join('');
   body.onclick = (e) => {
-    const b = e.target.closest('button[data-ins]');
-    if (b && S.file) S.editor.insert(b.dataset.ins);
+    const b = e.target.closest('button[data-code]');
+    if (b && S.file) belegEinfuegen(b.dataset.code, b.dataset.art);
   };
 }
 
