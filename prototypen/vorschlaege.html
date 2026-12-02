@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prototypen: Vorschläge anzeigen</title>
+<style>
+:root {
+  --bg: #fdf6e3; --surface: #eee8d5; --line: #e2dbc6;
+  --text: #586e75; --text-2: #657b83; --muted: #93a1a1; --strong: #073642;
+  --accent: #268bd2; --on-accent: #fdf6e3; --mark: rgba(181, 137, 0, .22);
+  --yellow: #b58900; --red: #dc322f; --violet: #6c71c4; --green: #859900; --cyan: #2aa198;
+  --add-bg: rgba(133, 153, 0, .16); --del-bg: rgba(220, 50, 47, .10); --vio-bg: rgba(108, 113, 196, .10);
+  --shadow: 0 6px 24px rgba(0, 0, 0, .12);
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1120px; margin: 0 auto; padding: 2.5rem 1.5rem 6rem; }
+h1 { color: var(--strong); font-size: 1.9rem; margin: 0 0 .4rem; letter-spacing: -.01em; }
+h2 { color: var(--strong); font-size: 1.25rem; margin: 0 0 .3rem; }
+h3 { color: var(--strong); font-size: 1rem; margin: 1.2rem 0 .4rem; }
+.lead { font-size: 1.05rem; color: var(--text-2); max-width: 46rem; }
+a { color: var(--accent); }
+code { font: .86em ui-monospace, "SF Mono", Menlo, monospace; }
+.forschung { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: .8rem; margin: 1.2rem 0 2rem; }
+.befund { background: var(--surface); border-radius: 10px; padding: .9rem 1rem; font-size: .92rem; }
+.befund b { color: var(--strong); display: block; margin-bottom: .2rem; }
+.befund .q { color: var(--muted); font-size: .8rem; margin-top: .4rem; }
+nav.tabs { position: sticky; top: 0; z-index: 20; background: var(--bg); display: flex; gap: .3rem; flex-wrap: wrap;
+  padding: .6rem 0; border-bottom: 1px solid var(--line); margin-bottom: 1.4rem; }
+nav.tabs button { border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: .35rem .9rem; color: var(--text-2); cursor: pointer; font: inherit; }
+nav.tabs button[aria-selected="true"] { background: var(--strong); color: var(--bg); border-color: var(--strong); }
+nav.tabs .reset { margin-left: auto; color: var(--muted); }
+.proto { display: none; }
+.proto.aktiv { display: block; }
+.proto-kopf { display: flex; gap: 1.5rem; align-items: flex-start; flex-wrap: wrap; margin-bottom: 1rem; }
+.proto-kopf .info { flex: 1 1 26rem; }
+.proto-kopf p { margin: .2rem 0; }
+.plus, .minus { font-size: .88rem; margin: .15rem 0; }
+.plus::before { content: "+ "; color: var(--green); font-weight: 600; }
+.minus::before { content: "– "; color: var(--red); font-weight: 600; }
+.leiste { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; font-size: .85rem; color: var(--muted); }
+.leiste button, .btn { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: .3rem .65rem; cursor: pointer; font: inherit; color: var(--text); }
+.leiste button[aria-pressed="true"] { background: var(--surface); border-color: var(--muted); color: var(--strong); }
+
+/* Das „Dokument“ */
+.blatt { position: relative; background: #fffdf6; border: 1px solid var(--line); border-radius: 12px; padding: 2.2rem 2.6rem; }
+.text { font: 18px/1.75 var(--serif); color: #4a5a60; max-width: 38rem; }
+.text h4 { font: 600 1.15rem/1.3 system-ui, sans-serif; color: var(--strong); margin: 0 0 1rem; }
+.text p { margin: 0 0 1.1rem; }
+
+/* ---------- 1 Heute ---------- */
+.h-del { background: var(--del-bg); color: var(--red); text-decoration: line-through; border-radius: 3px; }
+.h-ins { background: var(--add-bg); color: var(--green); text-decoration: underline; text-decoration-color: rgba(133,153,0,.5); border-radius: 3px; }
+.h-mark { background: var(--mark); border-radius: 3px; }
+.h-kom { color: var(--violet); background: var(--vio-bg); font: italic .82em/1.5 system-ui, sans-serif; border-radius: 8px; padding: 1px 6px; }
+.h-btns { display: inline-flex; gap: 2px; margin: 0 2px; vertical-align: .1em; }
+.h-btns button, .h-done { font: 12px/1 system-ui, sans-serif; border: 1px solid var(--line); background: var(--bg); border-radius: 4px; padding: 2px 5px; cursor: pointer; color: var(--muted); }
+
+/* ---------- gemeinsame Karte ---------- */
+.karte { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow);
+  font: 14px/1.45 system-ui, sans-serif; color: var(--text); padding: .7rem .8rem; width: 19rem; }
+.karte .art { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); display: flex; justify-content: space-between; }
+.karte .diff { margin: .35rem 0; font: 15px/1.5 var(--serif); }
+.karte .alt { color: var(--red); text-decoration: line-through; text-decoration-color: rgba(220,50,47,.6); }
+.karte .neu { color: var(--green); }
+.karte .pfeil { color: var(--muted); margin: 0 .2rem; }
+.karte .warum { color: var(--text-2); }
+.karte .quelle { color: var(--violet); font-size: .8rem; margin-top: .25rem; }
+.karte .knoepfe { display: flex; gap: .35rem; margin-top: .55rem; }
+.karte .knoepfe button { flex: 1; border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: .3rem; cursor: pointer; font: inherit; font-size: .85rem; }
+.karte .knoepfe .ja:hover { background: var(--green); color: var(--on-accent); border-color: var(--green); }
+.karte .knoepfe .nein:hover { background: var(--red); color: var(--on-accent); border-color: var(--red); }
+.karte .knoepfe .spaeter { flex: 0 0 auto; color: var(--muted); }
+.kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 3px; margin-left: .3rem; }
+
+/* ---------- 2 Leise Markierung ---------- */
+.l-anker { cursor: pointer; border-radius: 2px; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; transition: background .15s; }
+.l-anker.sub, .l-anker.del { text-decoration-color: rgba(181,137,0,.55); text-decoration-style: dotted; }
+.l-anker.kom { text-decoration-color: rgba(108,113,196,.5); text-decoration-style: dotted; }
+.l-anker:hover, .l-anker.offen { background: var(--mark); }
+.l-anker.vorschau { color: #3f5a1a; text-decoration-color: rgba(133,153,0,.6); }
+.l-ins { cursor: pointer; display: inline-block; width: .55em; height: .55em; border-radius: 50%; background: rgba(181,137,0,.55); vertical-align: .55em; margin: 0 .08em; }
+.l-ins:hover { background: var(--yellow); }
+.l-ins-vorschau { color: #3f5a1a; text-decoration: underline dotted rgba(133,153,0,.6) 2px; text-underline-offset: 4px; cursor: pointer; }
+.popover { position: absolute; z-index: 10; }
+.zaehler { font-size: .85rem; color: var(--muted); }
+
+/* ---------- 3 Randspalte ---------- */
+.r-wrap { display: grid; grid-template-columns: minmax(0, 38rem) 20rem; gap: 2.2rem; position: relative; }
+.r-rand { position: relative; }
+.r-rand .karte { position: absolute; left: 0; width: 100%; box-shadow: none; transition: top .2s, box-shadow .15s, transform .15s; padding: .55rem .7rem; }
+.r-rand .karte.kompakt .warum, .r-rand .karte.kompakt .quelle { display: none; }
+.r-rand .karte.kompakt.kom .warum { display: block; }
+.r-rand .karte.kompakt:not(.aktiv) .diff { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.r-rand .karte.aktiv { box-shadow: var(--shadow); transform: translateX(-6px); border-color: var(--muted); }
+.r-rand .karte.aktiv .warum, .r-rand .karte.aktiv .quelle { display: block; }
+.r-anker { background: rgba(181,137,0,.12); border-radius: 2px; cursor: pointer; transition: background .15s; }
+.r-anker.kom { background: rgba(108,113,196,.10); }
+.r-anker.aktiv { background: rgba(181,137,0,.32); }
+.r-anker.kom.aktiv { background: rgba(108,113,196,.25); }
+.r-ins { border-left: 2px solid var(--yellow); margin: 0 1px; cursor: pointer; }
+.r-ins.aktiv { border-left-width: 3px; }
+@media (max-width: 900px) { .r-wrap { grid-template-columns: 1fr; } .r-rand { display: none; } }
+
+/* ---------- 4 Prüfmodus ---------- */
+.p-start { display: flex; align-items: center; gap: .6rem; margin-bottom: 1rem; }
+.p-start .gross { background: var(--strong); color: var(--bg); border: 0; border-radius: 8px; padding: .55rem 1rem; cursor: pointer; font: inherit; }
+.blatt.pruefen .text { color: rgba(74,90,96,.35); transition: color .25s; }
+.blatt.pruefen .p-satz { color: #4a5a60; }
+.p-anker { transition: background .2s; }
+.p-anker.dezent { border-bottom: 2px dotted rgba(181,137,0,.45); }
+.p-alt { color: var(--red); text-decoration: line-through; background: var(--del-bg); border-radius: 3px; }
+.p-neu { color: #5d6e00; background: var(--add-bg); border-radius: 3px; }
+.p-kom { background: rgba(108,113,196,.18); border-radius: 3px; }
+.p-bar { position: sticky; bottom: 1rem; margin-top: 1rem; display: none; gap: 1rem; align-items: center;
+  background: var(--strong); color: #eee8d5; border-radius: 12px; padding: .8rem 1rem; box-shadow: var(--shadow); }
+.blatt.pruefen + .p-bar { display: flex; }
+.p-bar .warum { flex: 1; font-size: .92rem; }
+.p-bar .warum small { display: block; color: #93a1a1; }
+.p-bar button { border: 1px solid #586e75; background: transparent; color: #eee8d5; border-radius: 6px; padding: .35rem .7rem; cursor: pointer; font: inherit; font-size: .88rem; }
+.p-bar .ja { background: var(--green); border-color: var(--green); color: var(--bg); }
+.p-bar .pos { color: #93a1a1; font-size: .85rem; white-space: nowrap; }
+
+/* ---------- 5 Absatz-Notizen ---------- */
+.a-nr { font: 600 .62em/1 system-ui, sans-serif; color: var(--yellow); vertical-align: .7em; margin-left: .08em; cursor: pointer; }
+.a-nr.kom { color: var(--violet); }
+.a-anker { border-bottom: 1px solid rgba(181,137,0,.35); }
+.a-anker.kom { border-bottom-color: rgba(108,113,196,.35); }
+.a-anker.hell { background: var(--mark); }
+.a-block { font: 14px/1.5 system-ui, sans-serif; margin: -.5rem 0 1.4rem; border-left: 2px solid var(--line); padding-left: .9rem; }
+.a-block summary { color: var(--muted); cursor: pointer; font-size: .85rem; list-style: none; }
+.a-block summary::-webkit-details-marker { display: none; }
+.a-block summary::before { content: "▸ "; }
+.a-block[open] summary::before { content: "▾ "; }
+.a-eintrag { display: grid; grid-template-columns: 1.4rem 1fr auto; gap: .4rem; align-items: start; padding: .45rem 0; border-bottom: 1px dashed var(--line); }
+.a-eintrag:last-child { border-bottom: 0; }
+.a-eintrag .n { color: var(--yellow); font-weight: 600; }
+.a-eintrag .n.kom { color: var(--violet); }
+.a-eintrag .diff { font: 15px/1.45 var(--serif); }
+.a-eintrag .alt { color: var(--red); text-decoration: line-through; }
+.a-eintrag .neu { color: #5d6e00; }
+.a-eintrag .warum { color: var(--text-2); font-size: .85rem; }
+.a-eintrag .k { display: flex; gap: 3px; }
+.a-eintrag .k button { border: 1px solid var(--line); background: var(--bg); border-radius: 5px; padding: 1px 7px; cursor: pointer; }
+
+/* erledigte Vorschläge kurz aufleuchten lassen */
+.erledigt { animation: glow 1.2s ease-out; border-radius: 3px; }
+@keyframes glow { from { background: rgba(133,153,0,.35); } to { background: transparent; } }
+.erledigt-ab { animation: glowab 1.2s ease-out; border-radius: 3px; }
+@keyframes glowab { from { background: rgba(147,161,161,.35); } to { background: transparent; } }
+
+.empfehlung { margin-top: 3rem; background: var(--surface); border-radius: 12px; padding: 1.3rem 1.5rem; }
+.empfehlung ol { margin: .4rem 0 0; padding-left: 1.2rem; }
+.empfehlung li { margin: .35rem 0; }
+.quellen { font-size: .85rem; color: var(--text-2); margin-top: 2rem; }
+.quellen li { margin: .2rem 0; }
+</style>
+</head>
+<body>
+<main>
+<h1>Wie sollen Vorschläge aussehen?</h1>
+<p class="lead">Fünf Prototypen für dieselben zwei Absätze mit vier Vorschlägen und zwei Kommentaren.
+Alle sind klickbar: Vorschläge annehmen, ablehnen, durchgehen. Der Text ist ein ausgedachtes Beispiel.
+Ziel: <strong>lesen können, ohne zu stolpern</strong>, und trotzdem jeden Vorschlag schnell entscheiden.</p>
+
+<h3>Was die Forschung dazu sagt (kurz)</h3>
+<div class="forschung">
+  <div class="befund"><b>Am Text verankern statt im Chat</b>Am Rand verankerte Kommentare führten in einer Studie zu gezielteren Überarbeitungen und mehr Gefühl von Kontrolle als ein Chat – kosteten aber etwas mehr Aufmerksamkeit.<div class="q">AnchoredAI, 2025</div></div>
+  <div class="befund"><b>Inline zieht den Blick weg</b>Inline-Vorschläge waren leicht zu ändern, lenkten aber teils die Aufmerksamkeit auf die KI-Vorschläge statt auf den eigenen Text.<div class="q">„Reactive Writers“, CHI 2026</div></div>
+  <div class="befund"><b>Du bestimmst den Zeitpunkt</b>Vorschläge, die nur auf Abruf erscheinen, erhielten das Gefühl von Autorschaft besser – ganz verschwand der Verlust nicht.<div class="q">„Who Owns the Text?“, 2026</div></div>
+  <div class="befund"><b>Änderungen sind nie neutral</b>Sichtbare Änderungen im Text haben auch eine soziale, emotionale Seite – wie sie gezeigt werden, beeinflusst, wie sie ankommen.<div class="q">Birnholtz &amp; Ibara, CSCW 2012</div></div>
+</div>
+<p class="lead" style="font-size:.95rem">Einen direkten Vergleich „inline gegen Rand“ beim Lesefluss (z.&nbsp;B. mit Eye-Tracking) habe ich nicht gefunden – die Belege sind dünn und eher indirekt. Die Prototypen sind deshalb zum Ausprobieren da: Dein Eindruck beim Lesen zählt hier mehr als eine Studie.</p>
+
+<nav class="tabs" id="tabs"></nav>
+<div id="protos"></div>
+
+<section class="empfehlung">
+  <h2>Mein Vorschlag fürs Ausprobieren</h2>
+  <ol>
+    <li><strong>Standard: „Leise Markierung“ (2) auf schmalen Fenstern, „Randspalte“ (3) auf breiten.</strong> Der Text bleibt lesbar wie im PDF, Vorschläge sind nur gepunktet unterstrichen. Erst ein Klick zeigt alt → neu, Begründung und Leitfaden-Seite.</li>
+    <li><strong>Dazu der „Prüfmodus“ (4) als Knopf</strong> für den Moment, in dem du bewusst entscheiden willst: einer nach dem anderen, mit Tastatur. Das passt zur Forschung: Du wählst den Zeitpunkt.</li>
+    <li><strong>Umschalter „Original / Mit Vorschlägen“</strong>: Lies den Absatz einmal so, als hättest du alles angenommen. Danach weißt du oft schneller, ob dir die Richtung gefällt.</li>
+  </ol>
+  <p>Welche Teile dir gefallen, kann ich in den Editor übernehmen. Die Datei im Text (<code>{~~alt~&gt;neu~~}</code>) bleibt dabei gleich, nur die Anzeige ändert sich.</p>
+</section>
+
+<section class="quellen">
+  <h3>Quellen</h3>
+  <ul>
+    <li>Birnholtz, J. &amp; Ibara, S. (2012). Tracking changes in collaborative writing: Edits, visibility and group maintenance. <em>CSCW ’12</em>, 809–818. <a href="https://doi.org/10.1145/2145204.2145325">doi.org/10.1145/2145204.2145325</a></li>
+    <li>AnchoredAI: Contextual anchoring of AI comments improves writer agency and ownership (2025). <a href="https://arxiv.org/html/2509.16128v1">arxiv.org/html/2509.16128v1</a></li>
+    <li>Reactive writers: How co-writing with AI changes how we engage with ideas (CHI 2026). <a href="https://dl.acm.org/doi/10.1145/3772318.3791529">dl.acm.org/doi/10.1145/3772318.3791529</a></li>
+    <li>Who owns the text? Design patterns for preserving authorship in AI-assisted writing (2026). <a href="https://arxiv.org/pdf/2601.10236">arxiv.org/pdf/2601.10236</a></li>
+  </ul>
+  <p>Zusammenfassungen aus einer Websuche, die Volltexte habe ich nicht gelesen. Vor dem Zitieren in einer Arbeit selbst prüfen.</p>
+</section>
+</main>
+
+<script>
+// ------------------------------------------------------------------ Beispieltext
+// Segmente: Text (String) oder Vorschlag { id, art: sub|ins|del|kom, alt, neu, warum, quelle }
+const ABSAETZE = [
+  ['Für die soziale Seite ist eine ',
+   { id: 'v1', art: 'sub', alt: 'Langzeitstudie', neu: 'Längsschnittstudie', warum: 'Fachbegriff für Studien, die dieselben Gruppen über die Zeit begleiten.', quelle: 'Leitfaden S. 9 – fachlich korrekte Wortwahl' },
+   ' mit Kursen der Erwachsenenbildung aufschlussreich. Pearce et al. (2015, S. 1) verglichen über sieben Monate Singkurse mit Kreativ- und Schreibkursen. ',
+   { id: 'v2', art: 'sub', alt: 'Und das Ergebnis war echt spannend, denn am Ende', neu: 'Am Ende', warum: 'Umgangssprachlich und wertend – die Bewertung gehört in die Diskussion.', quelle: 'Leitfaden S. 9 – Sachlichkeit' },
+   ' fühlten sich beide Gruppen gleich verbunden, doch die Singenden erreichten diese Verbundenheit deutlich schneller (Pearce et al., 2015, S. 1). Die Autor*innen sprechen von einem ',
+   { id: 'k1', art: 'kom', alt: 'Ice-Breaker-Effekt', warum: 'Begriff der Autor*innen – wörtlich übernehmen? Dann in Anführungszeichen und mit Seite.', quelle: 'Leitfaden S. 12–13' },
+   ' des Singens',
+   { id: 'v3', art: 'ins', neu: ', der gerade für kurze Formate wie die Singpause bedeutsam sein könnte', warum: 'Überleitung zu deiner Fragestellung – ein Halbsatz genügt.', quelle: 'Leitfaden S. 9–10 – Übergänge' },
+   '.'],
+  ['In der Durchführung zeigte sich, ',
+   { id: 'v4', art: 'sub', alt: 'dass die Teilnehmenden, die anfangs, obwohl sie neugierig waren, eher zurückhaltend sangen, nach einigen Wochen, was mich überraschte, deutlich lauter mitsangen', neu: 'dass die Teilnehmenden anfangs eher zurückhaltend sangen, obwohl sie neugierig waren. Nach einigen Wochen sangen sie deutlich lauter mit', warum: 'Schachtelsatz in zwei Sätze zerlegt; „was mich überraschte“ ist eine persönliche Anmerkung.', quelle: 'Leitfaden S. 8–9' },
+   '. Ob das an der Gewöhnung an die Gruppe oder an den Liedern lag, ',
+   { id: 'k2', art: 'kom', alt: 'lässt sich aus meinen Beobachtungen nicht sagen', warum: 'Gute Einschränkung – gehört sie auch ins Fazit unter „Grenzen“?', quelle: 'Leitfaden S. 7 – Limitationen' },
+   '.'],
+];
+const ALLE = ABSAETZE.flat().filter((s) => typeof s === 'object');
+const ART = { sub: 'Ersetzen', ins: 'Einfügen', del: 'Streichen', kom: 'Kommentar' };
+
+// Zustand je Prototyp: { id: 'an' | 'ab' }  (fehlt = offen)
+const Z = {};
+const zustand = (p) => (Z[p] ??= {});
+const offen = (p) => ALLE.filter((v) => !zustand(p)[v.id]);
+let zuletzt = null;   // { p, id, wie } für die Animation
+
+function entscheide(p, id, wie) {
+  zustand(p)[id] = wie;
+  zuletzt = { p, id, wie };
+  render(p);
+}
+
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+/** Text eines erledigten Vorschlags (angenommen oder abgelehnt) */
+function erledigtText(p, v) {
+  const wie = zustand(p)[v.id];
+  const t = v.art === 'kom' ? v.alt : wie === 'an' ? (v.neu || '') : (v.alt || '');
+  const s = el('span', '', t);
+  if (zuletzt && zuletzt.p === p && zuletzt.id === v.id) { s.className = wie === 'an' ? 'erledigt' : 'erledigt-ab'; }
+  return s;
+}
+
+/** Karte mit Diff, Begründung, Knöpfen */
+function karte(p, v, opts = {}) {
+  const k = el('div', 'karte' + (opts.cls ? ' ' + opts.cls : ''));
+  const art = el('div', 'art');
+  art.append(el('span', '', ART[v.art]), el('span', '', v.art === 'kom' ? '💬' : ''));
+  k.append(art);
+  const d = el('div', 'diff');
+  if (v.art === 'kom') d.append(el('span', '', `„${v.alt}“`));
+  else {
+    if (v.alt) d.append(el('span', 'alt', v.alt));
+    if (v.alt && v.neu) d.append(el('span', 'pfeil', '→'));
+    if (v.neu) d.append(el('span', 'neu', v.neu));
+  }
+  k.append(d, el('div', 'warum', v.warum), el('div', 'quelle', v.quelle));
+  const kn = el('div', 'knoepfe');
+  if (v.art === 'kom') {
+    const b = el('button', 'ja', 'Erledigt'); b.onclick = (e) => { e.stopPropagation(); entscheide(p, v.id, 'an'); };
+    kn.append(b);
+  } else {
+    const ja = el('button', 'ja', '✓ Annehmen'); ja.onclick = (e) => { e.stopPropagation(); entscheide(p, v.id, 'an'); };
+    const nein = el('button', 'nein', '✗ Ablehnen'); nein.onclick = (e) => { e.stopPropagation(); entscheide(p, v.id, 'ab'); };
+    kn.append(ja, nein);
+  }
+  if (opts.spaeter) { const s = el('button', 'spaeter', 'Später'); s.onclick = (e) => { e.stopPropagation(); opts.spaeter(); }; kn.append(s); }
+  k.append(kn);
+  return k;
+}
+
+// ------------------------------------------------------------------ Prototypen
+const PROTOS = [
+  { id: 'heute', name: '1 · Heute', titel: 'So ist es jetzt im Editor',
+    plus: ['Alles sofort sichtbar, nichts geht verloren'],
+    minus: ['Alt und neu stehen gleichzeitig im Satz – man liest beides', 'Kommentare und Knöpfe mitten in der Zeile', 'Lange Ersetzungen (Schachtelsatz) zerreißen den Absatz'],
+    render: renderHeute },
+  { id: 'leise', name: '2 · Leise Markierung', titel: 'Text bleibt sauber, Vorschläge auf Klick',
+    plus: ['Liest sich wie das PDF', 'Nur ein gepunkteter Unterstrich verrät den Vorschlag', 'Umschalter: so lesen, als wäre alles angenommen'],
+    minus: ['Vorschläge kann man übersehen (Zähler hilft)', 'Ein Klick mehr pro Vorschlag'],
+    render: renderLeise },
+  { id: 'rand', name: '3 · Randspalte', titel: 'Wie Google Docs: Karten am Rand, auf Höhe der Stelle',
+    plus: ['Text ungestört, Vorschläge trotzdem im Blick', 'Begründung und Leitfaden-Seite ohne Klick lesbar', 'Hover verbindet Karte und Stelle'],
+    minus: ['Braucht ein breites Fenster', 'Viele Vorschläge dicht beieinander → Karten rutschen'],
+    render: renderRand },
+  { id: 'pruefen', name: '4 · Prüfmodus', titel: 'Erst lesen, dann gezielt durchgehen – einer nach dem anderen',
+    plus: ['Beim Lesen gar keine Unterbrechung', 'Beim Prüfen volle Aufmerksamkeit auf eine Stelle', 'Tastatur: Enter = annehmen, ⌫ = ablehnen, → = weiter'],
+    minus: ['Zwei Modi – man muss wechseln', 'Zusammenhang über mehrere Vorschläge schwerer'],
+    render: renderPruefen },
+  { id: 'absatz', name: '5 · Absatz-Notizen', titel: 'Wie Fußnoten: kleine Nummern im Text, Vorschläge unter dem Absatz',
+    plus: ['Lesefluss fast ungestört', 'Alles zu einem Absatz an einer Stelle', 'Funktioniert auch auf schmalen Fenstern'],
+    minus: ['Augen springen zwischen Nummer und Liste', 'Lange Absätze → weiter Weg'],
+    render: renderAbsatz },
+];
+
+function rahmen(p) {
+  const sec = el('section', 'proto'); sec.id = 'p-' + p.id;
+  const kopf = el('div', 'proto-kopf');
+  const info = el('div', 'info');
+  info.append(el('h2', '', p.titel));
+  for (const t of p.plus) info.append(el('p', 'plus', t));
+  for (const t of p.minus) info.append(el('p', 'minus', t));
+  kopf.append(info);
+  const leiste = el('div', 'leiste'); leiste.id = 'leiste-' + p.id;
+  kopf.append(leiste);
+  sec.append(kopf);
+  const blatt = el('div', 'blatt'); blatt.id = 'blatt-' + p.id;
+  sec.append(blatt);
+  return sec;
+}
+
+function textKoerper() {
+  const t = el('div', 'text');
+  t.append(el('h4', '', '2.1 Singen und soziale Bindung'));
+  return t;
+}
+
+// ---------- 1 Heute
+function renderHeute() {
+  const p = 'heute';
+  const blatt = document.getElementById('blatt-' + p); blatt.replaceChildren();
+  const t = textKoerper();
+  for (const abs of ABSAETZE) {
+    const para = el('p');
+    for (const s of abs) {
+      if (typeof s === 'string') { para.append(s); continue; }
+      if (zustand(p)[s.id]) { para.append(erledigtText(p, s)); continue; }
+      if (s.art === 'kom') {
+        para.append(el('span', 'h-mark', s.alt));
+        const k = el('span', 'h-kom', '💬 ' + s.warum + ' ');
+        const d = el('button', 'h-done', 'Erledigt'); d.onclick = () => entscheide(p, s.id, 'an');
+        k.append(d); para.append(k);
+        continue;
+      }
+      if (s.alt) para.append(el('span', 'h-del', s.alt));
+      if (s.neu) para.append(el('span', 'h-ins', s.neu));
+      const k = el('span', 'h-kom', '💬 ' + s.warum);
+      para.append(k);
+      const b = el('span', 'h-btns');
+      const ja = el('button', '', '✓'); ja.onclick = () => entscheide(p, s.id, 'an');
+      const nein = el('button', '', '✗'); nein.onclick = () => entscheide(p, s.id, 'ab');
+      b.append(ja, nein); para.append(b);
+    }
+    t.append(para);
+  }
+  blatt.append(t);
+  document.getElementById('leiste-' + p).replaceChildren(el('span', 'zaehler', `${offen(p).length} offen`));
+}
+
+// ---------- 2 Leise Markierung
+const L = { vorschau: false, offen: null };
+function renderLeise() {
+  const p = 'leise';
+  const blatt = document.getElementById('blatt-' + p); blatt.replaceChildren();
+  const t = textKoerper();
+  for (const abs of ABSAETZE) {
+    const para = el('p');
+    for (const s of abs) {
+      if (typeof s === 'string') { para.append(s); continue; }
+      if (zustand(p)[s.id]) { para.append(erledigtText(p, s)); continue; }
+      let a;
+      if (s.art === 'ins') {
+        a = L.vorschau ? el('span', 'l-ins-vorschau', s.neu) : el('span', 'l-ins');
+        a.title = 'Vorschlag: einfügen';
+      } else {
+        const zeige = s.art === 'kom' ? s.alt : (L.vorschau ? s.neu : s.alt);
+        a = el('span', `l-anker ${s.art}${L.vorschau && s.art !== 'kom' ? ' vorschau' : ''}`, zeige);
+      }
+      if (L.offen === s.id) a.classList.add('offen');
+      a.onclick = (e) => { e.stopPropagation(); L.offen = L.offen === s.id ? null : s.id; renderLeise(); };
+      a.dataset.id = s.id;
+      para.append(a);
+    }
+    t.append(para);
+  }
+  blatt.append(t);
+  if (L.offen && !zustand(p)[L.offen]) {
+    const v = ALLE.find((x) => x.id === L.offen);
+    const anker = blatt.querySelector(`[data-id="${v.id}"]`);
+    const k = karte(p, v, { cls: 'popover', spaeter: () => { L.offen = null; renderLeise(); } });
+    blatt.append(k);
+    const br = blatt.getBoundingClientRect();
+    const rects = anker.getClientRects();
+    const r = rects[rects.length - 1];
+    let left = r.left - br.left;
+    left = Math.max(12, Math.min(left, br.width - k.offsetWidth - 12));
+    k.style.left = left + 'px';
+    k.style.top = (r.bottom - br.top + 8) + 'px';
+  } else L.offen = null;
+
+  const leiste = document.getElementById('leiste-' + p);
+  leiste.replaceChildren();
+  const n = offen(p).length;
+  leiste.append(el('span', 'zaehler', n ? `${n} Vorschläge · Lesen als:` : 'Alles erledigt · Lesen als:'));
+  for (const [label, wert] of [['Original', false], ['Mit Vorschlägen', true]]) {
+    const b = el('button', '', label);
+    b.setAttribute('aria-pressed', String(L.vorschau === wert));
+    b.onclick = () => { L.vorschau = wert; L.offen = null; renderLeise(); };
+    leiste.append(b);
+  }
+}
+document.addEventListener('click', () => { if (L.offen) { L.offen = null; renderLeise(); } });
+
+// ---------- 3 Randspalte
+const R = { aktiv: null };
+function renderRand() {
+  const p = 'rand';
+  const blatt = document.getElementById('blatt-' + p); blatt.replaceChildren();
+  const wrap = el('div', 'r-wrap');
+  const t = textKoerper();
+  const rand = el('div', 'r-rand');
+  for (const abs of ABSAETZE) {
+    const para = el('p');
+    for (const s of abs) {
+      if (typeof s === 'string') { para.append(s); continue; }
+      if (zustand(p)[s.id]) { para.append(erledigtText(p, s)); continue; }
+      const a = s.art === 'ins' ? el('span', 'r-ins', '​') : el('span', `r-anker ${s.art}`, s.alt);
+      a.dataset.id = s.id;
+      if (R.aktiv === s.id) a.classList.add('aktiv');
+      a.onmouseenter = () => setzeAktivRand(s.id);
+      a.onclick = () => setzeAktivRand(s.id);
+      para.append(a);
+    }
+    t.append(para);
+  }
+  wrap.append(t, rand);
+  blatt.append(wrap);
+  // Karten auf Höhe ihrer Stelle, ohne Überlappung
+  const wr = wrap.getBoundingClientRect();
+  let unten = 0;
+  for (const v of offen(p)) {
+    const anker = t.querySelector(`[data-id="${v.id}"]`);
+    const k = karte(p, v, { cls: `kompakt ${v.art}` + (R.aktiv === v.id ? ' aktiv' : '') });
+    k.dataset.id = v.id;
+    k.onmouseenter = () => setzeAktivRand(v.id);
+    rand.append(k);
+    const soll = anker.getClientRects()[0].top - wr.top - 8;
+    const top = Math.max(soll, unten);
+    k.style.top = top + 'px';
+    unten = top + k.offsetHeight + 8;
+  }
+  rand.style.minHeight = unten + 'px';
+  document.getElementById('leiste-' + p).replaceChildren(el('span', 'zaehler', `${offen(p).length} offen · mit der Maus über Stelle oder Karte fahren`));
+}
+function setzeAktivRand(id) {
+  if (R.aktiv === id) return;
+  R.aktiv = id;
+  renderRand();
+}
+
+// ---------- 4 Prüfmodus
+const P = { an: false, i: 0 };
+function renderPruefen() {
+  const p = 'pruefen';
+  const blatt = document.getElementById('blatt-' + p); blatt.replaceChildren();
+  const liste = offen(p);
+  if (P.an && !liste.length) P.an = false;
+  if (P.i >= liste.length) P.i = 0;
+  const cur = P.an ? liste[P.i] : null;
+  blatt.classList.toggle('pruefen', P.an);
+  const t = textKoerper();
+  for (const abs of ABSAETZE) {
+    const para = el('p');
+    // der Absatz mit dem aktuellen Vorschlag bleibt hell, der Rest tritt zurück
+    if (cur && abs.includes(cur)) para.className = 'p-satz';
+    for (const s of abs) {
+      if (typeof s === 'string') { para.append(s); continue; }
+      if (zustand(p)[s.id]) { para.append(erledigtText(p, s)); continue; }
+      if (cur && s.id === cur.id) {
+        if (s.art === 'kom') para.append(el('span', 'p-kom', s.alt));
+        else {
+          if (s.alt) para.append(el('span', 'p-alt', s.alt));
+          if (s.neu) para.append(el('span', 'p-neu', s.neu));
+        }
+      } else if (s.art !== 'ins') para.append(el('span', 'p-anker', s.alt));
+    }
+    t.append(para);
+  }
+  blatt.append(t);
+
+  const leiste = document.getElementById('leiste-' + p);
+  leiste.replaceChildren();
+  const start = el('button', '', P.an ? 'Prüfen beenden (Esc)' : `▶ ${liste.length} Vorschläge durchgehen`);
+  start.disabled = !liste.length;
+  start.onclick = () => { P.an = !P.an; P.i = 0; renderPruefen(); };
+  leiste.append(el('span', 'zaehler', P.an ? '' : 'Im Lesemodus siehst du gar nichts.'), start);
+
+  let bar = document.getElementById('p-bar');
+  if (!bar) { bar = el('div', 'p-bar'); bar.id = 'p-bar'; blatt.after(bar); }
+  bar.replaceChildren();
+  if (cur) {
+    const w = el('div', 'warum', cur.warum);
+    w.append(el('small', '', cur.quelle));
+    const zur = el('button', '', '←'); zur.onclick = () => { P.i = (P.i - 1 + liste.length) % liste.length; renderPruefen(); };
+    const vor = el('button', '', '→'); vor.onclick = () => { P.i = (P.i + 1) % liste.length; renderPruefen(); };
+    const ja = el('button', 'ja', cur.art === 'kom' ? 'Erledigt ⏎' : 'Annehmen ⏎'); ja.onclick = () => entscheide(p, cur.id, 'an');
+    bar.append(el('span', 'pos', `${P.i + 1} / ${liste.length}`), w, zur);
+    if (cur.art !== 'kom') { const nein = el('button', '', 'Ablehnen ⌫'); nein.onclick = () => entscheide(p, cur.id, 'ab'); bar.append(nein); }
+    bar.append(ja, vor);
+  }
+}
+document.addEventListener('keydown', (e) => {
+  if (!P.an || aktiverTab !== 'pruefen') return;
+  const liste = offen('pruefen'); const cur = liste[P.i];
+  if (e.key === 'Escape') { P.an = false; renderPruefen(); }
+  else if (e.key === 'ArrowRight') { P.i = (P.i + 1) % liste.length; renderPruefen(); }
+  else if (e.key === 'ArrowLeft') { P.i = (P.i - 1 + liste.length) % liste.length; renderPruefen(); }
+  else if (e.key === 'Enter' && cur) { e.preventDefault(); entscheide('pruefen', cur.id, 'an'); }
+  else if (e.key === 'Backspace' && cur && cur.art !== 'kom') { e.preventDefault(); entscheide('pruefen', cur.id, 'ab'); }
+});
+
+// ---------- 5 Absatz-Notizen
+const A = { hell: null };
+function renderAbsatz() {
+  const p = 'absatz';
+  const blatt = document.getElementById('blatt-' + p); blatt.replaceChildren();
+  const t = textKoerper();
+  let n = 0;
+  const nummer = {};
+  for (const abs of ABSAETZE) {
+    const para = el('p');
+    const eintraege = [];
+    for (const s of abs) {
+      if (typeof s === 'string') { para.append(s); continue; }
+      if (zustand(p)[s.id]) { para.append(erledigtText(p, s)); continue; }
+      nummer[s.id] = ++n;
+      if (s.art !== 'ins') {
+        const a = el('span', `a-anker ${s.art}${A.hell === s.id ? ' hell' : ''}`, s.alt);
+        para.append(a);
+      }
+      const nr = el('sup', `a-nr ${s.art}`, String(n));
+      nr.onclick = () => { A.hell = s.id; renderAbsatz(); };
+      para.append(nr);
+      eintraege.push(s);
+    }
+    t.append(para);
+    if (eintraege.length) {
+      const d = el('details', 'a-block'); d.open = true;
+      d.append(el('summary', '', `${eintraege.length} ${eintraege.length === 1 ? 'Vorschlag' : 'Vorschläge'} zu diesem Absatz`));
+      for (const v of eintraege) {
+        const row = el('div', 'a-eintrag');
+        row.onmouseenter = () => { A.hell = v.id; t.querySelectorAll('.a-anker').forEach((x) => x.classList.remove('hell')); };
+        row.append(el('span', `n ${v.art}`, String(nummer[v.id])));
+        const mitte = el('div');
+        const diff = el('div', 'diff');
+        if (v.art === 'kom') diff.append(`„${v.alt}“`);
+        else {
+          if (v.alt) diff.append(el('span', 'alt', v.alt), ' ');
+          if (v.neu) diff.append(el('span', 'neu', v.neu));
+        }
+        mitte.append(diff, el('div', 'warum', `${v.warum} · ${v.quelle}`));
+        const k = el('div', 'k');
+        if (v.art === 'kom') { const b = el('button', '', 'Erledigt'); b.onclick = () => entscheide(p, v.id, 'an'); k.append(b); }
+        else {
+          const ja = el('button', '', '✓'); ja.title = 'Annehmen'; ja.onclick = () => entscheide(p, v.id, 'an');
+          const nein = el('button', '', '✗'); nein.title = 'Ablehnen'; nein.onclick = () => entscheide(p, v.id, 'ab');
+          k.append(ja, nein);
+        }
+        row.append(mitte, k);
+        d.append(row);
+      }
+      t.append(d);
+    }
+  }
+  blatt.append(t);
+  document.getElementById('leiste-' + p).replaceChildren(el('span', 'zaehler', `${offen(p).length} offen · Nummer anklicken hebt die Stelle hervor`));
+}
+
+// ------------------------------------------------------------------ Gerüst
+let aktiverTab = location.hash.slice(1) || 'leise';
+const tabs = document.getElementById('tabs');
+const protos = document.getElementById('protos');
+for (const p of PROTOS) {
+  protos.append(rahmen(p));
+  const b = el('button', '', p.name);
+  b.onclick = () => zeige(p.id);
+  b.dataset.id = p.id;
+  tabs.append(b);
+}
+const reset = el('button', 'reset', '↺ alles zurücksetzen');
+reset.onclick = () => { for (const k in Z) delete Z[k]; zuletzt = null; P.an = false; L.offen = null; render(aktiverTab); };
+tabs.append(reset);
+
+function render(id) { zuletzt = zuletzt && zuletzt.p === id ? zuletzt : null; PROTOS.find((p) => p.id === id).render(); zuletzt = null; }
+function zeige(id) {
+  if (!PROTOS.some((p) => p.id === id)) id = 'leise';
+  aktiverTab = id;
+  history.replaceState(null, '', '#' + id);
+  for (const b of tabs.querySelectorAll('button[data-id]')) b.setAttribute('aria-selected', String(b.dataset.id === id));
+  for (const s of protos.children) s.classList.toggle('aktiv', s.id === 'p-' + id);
+  render(id);
+}
+window.addEventListener('resize', () => { if (aktiverTab === 'rand' || aktiverTab === 'leise') render(aktiverTab); });
+zeige(aktiverTab);
+</script>
+</body>
+</html>

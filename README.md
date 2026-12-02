@@ -9,8 +9,13 @@ auf einem lokalen Schreib-Ordner (`CLAUDE.md`, `projekte/<name>/text|notizen`, `
 ## Was er kann
 
 - **Live-Vorschau** wie in Obsidian (CodeMirror 6): Markdown gerendert, Quelltext nur am Cursor.
-- **Vorschläge (CriticMarkup)** `{++ ++}` `{-- --}` `{~~alt~>neu~~}` mit ✓/✗ im Text und im Panel;
-  Kommentare `{>> <<}` sichtbar mit „Erledigt“. Alt+Enter / Alt+⌫ am Cursor. Bewusst kein „alle annehmen“.
+- **Vorschläge (CriticMarkup)** `{++ ++}` `{-- --}` `{~~alt~>neu~~}` `{>> <<}` stören den Lesefluss nicht
+  (`vorschlaege.js`, Entwürfe in `prototypen/vorschlaege.html`): Der Text sieht aus wie im PDF, Vorschläge sind
+  nur gepunktet unterstrichen. Breites Fenster: Karten am Rand auf Höhe der Stelle; schmal: Karte auf Klick.
+  „Mit Vorschlägen“ zeigt den Text, als wäre alles angenommen. **Prüfen** geht sie einzeln durch (Rest gedämpft,
+  Tab/⇧Tab blättern, Enter annehmen, Alt+⌫ ablehnen, Esc beenden). Der vorgeschlagene Text ist überall ein
+  Eingabefeld – vor dem Annehmen anpassen, ohne den Prüfmodus zu verlassen; der übrige Text bleibt editierbar.
+  Alt+Klick setzt den Cursor in den Vorschlag (Quelltext). Bewusst kein „alle annehmen“.
 - **Belege aus Zotero-Markierungen**: `((KEY))` → „(vgl. Pearce u. a. 2015, S. 1)“, `((K1; K2))` mehrere
   Stellen, `((@KEY))` Autor im Satz, `„((KEY))“` wörtlich – angezeigt wie im PDF; beim Drüberfahren der
   markierte Originaltext und `zotero://open-pdf/…` direkt zur Stelle. Panel „Zitate“ listet alle Markierungen,

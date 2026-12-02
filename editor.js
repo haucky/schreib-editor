@@ -1,8 +1,8 @@
 // Markdown-Editor (CodeMirror 6) mit Live-Vorschau wie in Obsidian – Grundgerüst aus „picker“.
 // Markdown wird gerendert, nur wo der Cursor steht, ist der Quelltext zu sehen. Dazu kommt, was es
 // für wissenschaftliches Schreiben mit Claude braucht:
-//   - CriticMarkup-Vorschläge mit ✓/✗ (critic.js), Kommentare als 💬 mit Karte
-//   - Zitat-Codes {{KEY}} als Zitat + Quelle (Daten aus zitate.json), Karte mit Link nach Zotero
+//   - CriticMarkup-Vorschläge leise im Text, Karten am Rand/auf Klick, Prüfmodus (vorschlaege.js)
+//   - Belege ((KEY)) wie im PDF (Daten aus zitate.json), Karte mit Link nach Zotero
 //   - Pandoc-Zitate [@key, S] hervorgehoben, unbekannte Schlüssel rot unterstrichen
 //   - HTML-Kommentare gedämpft, <!-- welle: N --> als Chip
 import {
@@ -12,6 +12,7 @@ import {
 } from './vendor/codemirror.js';
 import { smartTypography } from './typography.js';
 import { findCritic, resolveChange } from './critic.js';
+import { vorschlaege, vorschlaegeIn, verborgen, startePruefen, beendePruefen, setAnsicht, vState, aktivesItem } from './vorschlaege.js';
 import { WELLEN, belegeIn, belegText, STANDARD_PRAEFIX } from './projekt.js';
 
 const markdownLang = new LanguageSupport(new Language(defineLanguageFacet(), markdownParser.configure([GFM]), [], 'markdown'));
@@ -132,47 +133,6 @@ class BelegWidget extends WidgetType {
   ignoreEvent(e) { return !!e.target.closest?.('.cm-card'); }
 }
 
-/** Anfang eines Kommentars {>> … : 💬 */
-class CommentIconWidget extends WidgetType {
-  eq() { return true; }
-  toDOM() { return el('span', 'cm-kommentar cm-kommentar-icon', '💬'); }
-  ignoreEvent() { return false; }
-}
-
-/** Ende eines Kommentars … <<} : Knopf „Erledigt“ (entfernt den Kommentar). */
-class DoneWidget extends WidgetType {
-  constructor(pos, resolve) { super(); this.pos = pos; this.resolve = resolve; }
-  eq(o) { return o.pos === this.pos; }
-  toDOM(view) {
-    const wrap = el('span', 'cm-kommentar cm-kommentar-end');
-    const done = el('button', 'cm-kommentar-done', 'Erledigt');
-    done.title = 'Kommentar entfernen (Alt+Backspace)';
-    done.addEventListener('mousedown', stop);
-    done.addEventListener('click', (e) => { stop(e); this.resolve(view, this.pos, false); });
-    wrap.append(done);
-    return wrap;
-  }
-  ignoreEvent() { return true; }
-}
-
-class ActionWidget extends WidgetType {
-  constructor(pos, resolve) { super(); this.pos = pos; this.resolve = resolve; }
-  eq(o) { return o.pos === this.pos; }
-  toDOM(view) {
-    const s = el('span', 'cm-crit-actions');
-    s.contentEditable = 'false';
-    for (const [label, accept, title] of [['✓', true, 'Annehmen (Alt+Enter)'], ['✗', false, 'Ablehnen (Alt+Backspace)']]) {
-      const b = el('button', accept ? 'cm-crit-yes' : 'cm-crit-no', label);
-      b.title = title;
-      b.addEventListener('mousedown', stop);
-      b.addEventListener('click', (e) => { stop(e); this.resolve(view, this.pos, accept); });
-      s.append(b);
-    }
-    return s;
-  }
-  ignoreEvent() { return true; }
-}
-
 /* ---------- Vorschläge annehmen/ablehnen ---------- */
 
 /** Vorschlag, der `pos` enthält (oder dort beginnt), annehmen bzw. ablehnen. */
@@ -193,7 +153,12 @@ export function removeCommentAt(view, commentFrom) {
   return true;
 }
 
-const atCursor = (accept) => (view) => resolveAt(view, view.state.selection.main.head, accept);
+/** Alt+Enter / Alt+⌫: Vorschlag am Cursor – oder im Prüfmodus der aktuelle. */
+const atCursor = (accept) => (view) => {
+  if (resolveAt(view, view.state.selection.main.head, accept)) return true;
+  const akt = view.state.field(vState).modus === 'pruefen' && aktivesItem(view.state);
+  return akt ? resolveAt(view, akt.from, accept) : false;
+};
 
 /* ---------- Live-Vorschau ---------- */
 
@@ -202,6 +167,7 @@ function livePreview(ctx) {
     constructor(view) { this.decorations = this.build(view); }
     update(u) {
       if (u.docChanged || u.viewportChanged || u.selectionSet || u.focusChanged ||
+        verborgen(u.startState) !== verborgen(u.state) ||
         u.transactions.some((t) => t.effects.some((e) => e.is(refreshEffect)))) this.decorations = this.build(u.view);
     }
     build(view) {
@@ -237,32 +203,11 @@ function livePreview(ctx) {
         else mark(0, wm[0].length, 'cm-comment');
       }
 
-      // 2. CriticMarkup
-      for (const it of findCritic(doc)) {
-        if (inAny(comments, it.from)) continue;
-        if (touches(it.from, it.to)) {
-          for (const p of it.parts) mark(p.from, p.to, `cm-crit-src cm-crit-src-${p.kind}`);
-          continue;
-        }
-        for (const p of it.parts) {
-          if (p.kind === 'open' || p.kind === 'close' || p.kind === 'arrow') replace(p.from, p.to);
-          else if (p.kind === 'old') mark(p.from, p.to, 'cm-crit-old');
-          else if (p.kind === 'new') mark(p.from, p.to, 'cm-crit-new');
-          else if (p.kind === 'marked') mark(p.from, p.to, 'cm-crit-marked');
-          else if (p.kind === 'comment') {
-            // {>> und <<} durch 💬 bzw. „Erledigt“ ersetzen, Text dazwischen färben (darf über Zeilen gehen)
-            replace(p.from, p.from + 3, { widget: new CommentIconWidget() });
-            mark(p.from + 3, p.to - 3, 'cm-kommentar cm-kommentar-text');
-            const nurKommentar = it.type !== 'comment' && it.type !== 'mark';
-            replace(p.to - 3, p.to, { widget: nurKommentar ? new DoneWidget(it.commentFrom, removeCommentAt) : new DoneWidget(it.from, resolveAt) });
-          }
-        }
-        if (it.type === 'add' || it.type === 'del' || it.type === 'sub') {
-          out.push(Decoration.widget({ widget: new ActionWidget(it.from, resolveAt), side: 1 }).range(it.to));
-        }
-      }
+      // 2. CriticMarkup zeigt vorschlaege.js; was dort ausgeblendet ist, bleibt hier frei von Widgets
+      for (const z of verborgen(state)) zones.push(z);
 
       // 3. Markdown-Syntax
+      const kritik = vorschlaegeIn(state);
       const tree = syntaxTree(state);
       for (const { from, to } of view.visibleRanges) {
         tree.iterate({
@@ -294,6 +239,8 @@ function livePreview(ctx) {
               else mark(node.from, node.to, 'cm-listmark');
               return;
             }
+            // ~~ aus {~~alt~>neu~~} ist kein Durchstreichen
+            if (name === 'Strikethrough' && kritik.some((it) => it.type === 'sub' && node.from < it.to && node.to > it.from)) return;
             if (INLINE_HIDE[name]) {
               mark(node.from, node.to, INLINE_HIDE[name]);
               if (!touches(node.from, node.to)) {
@@ -463,6 +410,7 @@ export function createEditor(opts) {
       { key: 'Alt-Backspace', run: atCursor(false) },
     ])),
     keymap.of([...defaultKeymap, ...historyKeymap]),
+    vorschlaege(),
     livePreview(ctx),
     smartTypography(),
     opts.placeholder ? cmPlaceholder(opts.placeholder) : [],
@@ -503,6 +451,11 @@ export function createEditor(opts) {
       view.dispatch({ ...view.state.replaceSelection(text), scrollIntoView: true, userEvent: 'input' });
     },
     resolve(pos, accept) { return resolveAt(view, pos, accept); },
+    /** Prüfmodus an/aus; liefert false, wenn es nichts zu prüfen gibt. */
+    pruefen(an) { return an ? startePruefen(view) : beendePruefen(view); },
+    get modus() { return view.state.field(vState).modus; },
+    /** Ansicht der Vorschläge: 'original' (wie im PDF) oder 'vorschlag' (als wäre alles angenommen). */
+    ansicht(a) { view.dispatch({ effects: setAnsicht.of(a) }); },
     refresh() { view.dispatch({ effects: refreshEffect.of(null) }); },
     destroy() { view.destroy(); },
   };

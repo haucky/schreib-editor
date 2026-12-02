@@ -29,6 +29,7 @@ const S = {
   file: null,     // { path, mtime, saved, dirty }
   editor: null,
   tab: new URLSearchParams(location.search).get('tab') || ls.get('tab', 'gliederung'),
+  ansicht: ls.get('ansicht', 'original'),   // Vorschläge: 'original' | 'vorschlag'
   saveTimer: null,
   panelTimer: null,
   saving: false,
@@ -254,6 +255,7 @@ async function openFile(path) {
   $('editor').hidden = false;
   $('empty').hidden = true;
   S.editor.set(r.text);
+  S.editor.ansicht(S.ansicht);
   ls.set(`datei:${S.p.name}`, path);
   $('scroller').scrollTop = 0;
   renderAll();
@@ -502,11 +504,22 @@ function renderPanel() {
   const text = S.file ? S.editor.value : '';
   const items = S.file ? findCritic(text) : [];
   $('count-vorschlaege').textContent = items.length || '';
+  renderVorschlagSteuerung(items.length);
   const body = $('panel-body');
   if (S.tab === 'zitate') return renderZitate(body);
   if (!S.file) { body.innerHTML = '<p class="leer">Keine Datei geöffnet.</p>'; return; }
   if (S.tab === 'vorschlaege') return renderVorschlaege(body, items);
   renderGliederung(body, text);
+}
+
+/** Kopfleiste: Ansicht „Original / Mit Vorschlägen“ und Prüfmodus – nur, wenn es Vorschläge gibt. */
+function renderVorschlagSteuerung(n) {
+  const pruefen = S.editor?.modus === 'pruefen';
+  $('v-steuerung').hidden = !S.file || (!n && !pruefen);
+  for (const b of document.querySelectorAll('[data-ansicht]')) b.setAttribute('aria-pressed', String(b.dataset.ansicht === S.ansicht));
+  const btn = $('btn-pruefen');
+  btn.textContent = pruefen ? 'Prüfen beenden' : `Prüfen (${n})`;
+  btn.classList.toggle('aktiv', pruefen);
 }
 
 function renderGliederung(body, text) {
@@ -554,7 +567,7 @@ function renderVorschlaege(body, items) {
     body.innerHTML = '<p class="leer">Keine offenen Vorschläge oder Kommentare in dieser Datei.</p>';
     return;
   }
-  body.innerHTML = `<p class="panel-hint">Cursor im Vorschlag: <b>Alt+Enter</b> annimmt, <b>Alt+⌫</b> lehnt ab. Absichtlich ohne „alle annehmen“.</p>` +
+  body.innerHTML = `<p class="panel-hint">Klick auf eine unterstrichene Stelle öffnet den Vorschlag – den vorgeschlagenen Text kannst du dort vor dem Annehmen anpassen. <b>Prüfen</b> oben geht alle einzeln durch. Absichtlich ohne „alle annehmen“.</p>` +
     items.map((it, i) => {
       const inhalt = it.type === 'sub' ? `<span class="alt">${esc(it.oldText)}</span> → <span class="neu">${esc(it.newText)}</span>`
         : it.type === 'add' ? `<span class="neu">${esc(it.newText)}</span>`
@@ -664,6 +677,23 @@ function wireUi() {
   for (const t of document.querySelectorAll('.tab')) {
     t.addEventListener('click', () => { S.tab = t.dataset.tab; ls.set('tab', S.tab); $('panel-body').innerHTML = ''; renderPanel(); });
   }
+  for (const b of document.querySelectorAll('[data-ansicht]')) {
+    b.addEventListener('click', () => {
+      S.ansicht = b.dataset.ansicht;
+      ls.set('ansicht', S.ansicht);
+      S.editor.ansicht(S.ansicht);
+      renderPanel();
+    });
+  }
+  $('btn-pruefen').addEventListener('click', () => {
+    if (S.editor.modus === 'pruefen') S.editor.pruefen(false);
+    else if (!S.editor.pruefen(true)) toast('Keine offenen Vorschläge in dieser Datei.');
+    renderPanel();
+  });
+  $('editor').addEventListener('vorschlaege-modus', (e) => {
+    if (e.detail.fertig) toast('Alle Vorschläge dieser Datei erledigt.');
+    renderPanel();
+  });
   $('welle-select').addEventListener('change', (e) => {
     const n = Number(e.target.value) || null;
     S.editor.dispatch({ changes: welleChange(S.editor.value, n) });

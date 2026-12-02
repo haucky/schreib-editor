@@ -1,0 +1,451 @@
+// Vorschläge (CriticMarkup) anzeigen, ohne den Lesefluss zu stören – siehe prototypen/vorschlaege.html.
+//
+//   Lesen:   Der Text sieht aus wie im PDF (Original) oder wie mit allen Vorschlägen (Vorschau).
+//            Vorschläge sind nur gepunktet unterstrichen, Einfügungen/Kommentare ein kleiner Punkt.
+//            Breites Fenster: Karten am Rand auf Höhe der Stelle. Schmales Fenster: Karte auf Klick.
+//   Prüfen:  Ein Vorschlag nach dem anderen, ausgeklappt im Text, Rest gedämpft, Leiste unten.
+//
+// In jeder Karte (und in der Prüf-Leiste) ist der vorgeschlagene Text ein Eingabefeld: Was du dort
+// tippst, ändert sofort den Vorschlag in der Datei – „Annehmen“ übernimmt dann deine Fassung.
+// Der Text drumherum bleibt jederzeit editierbar; der Prüfmodus bleibt dabei an seiner Stelle.
+import { StateField, StateEffect, EditorView, Decoration, WidgetType, ViewPlugin } from './vendor/codemirror.js';
+import { findCritic, resolveChange, ARTEN } from './critic.js';
+
+export const setModus = StateEffect.define();    // 'lesen' | 'pruefen'
+export const setAnsicht = StateEffect.define();  // 'original' | 'vorschlag'
+export const setAktiv = StateEffect.define();    // Position | null – geöffnete Karte bzw. aktueller Vorschlag im Prüfmodus
+const setFokus = StateEffect.define();
+
+const RAND_MIN = 300;   // so viel Platz rechts neben dem Text → Karten am Rand
+
+/** Alle Vorschläge des Dokuments (einmal pro Änderung geparst). */
+const kritik = StateField.define({
+  create: (s) => findCritic(s.doc.toString()),
+  update: (v, tr) => (tr.docChanged ? findCritic(tr.state.doc.toString()) : v),
+});
+
+export const vState = StateField.define({
+  create: () => ({ modus: 'lesen', ansicht: 'original', aktiv: null, fokus: false }),
+  update(v, tr) {
+    let n = v;
+    // assoc 1: wird der aktuelle Vorschlag erledigt, rutscht die Marke hinter ihn → nächster Vorschlag
+    if (tr.docChanged && v.aktiv != null) n = { ...n, aktiv: tr.changes.mapPos(v.aktiv, 1) };
+    for (const e of tr.effects) {
+      if (e.is(setModus)) n = { ...n, modus: e.value };
+      else if (e.is(setAnsicht)) n = { ...n, ansicht: e.value };
+      else if (e.is(setAktiv)) n = { ...n, aktiv: e.value };
+      else if (e.is(setFokus)) n = { ...n, fokus: e.value };
+    }
+    return n;
+  },
+});
+
+export const vorschlaegeIn = (state) => state.field(kritik);
+
+/** Vorschlag an/nach der aktiven Position (im Prüfmodus: nach dem Erledigen automatisch der nächste). */
+export function aktivesItem(state) {
+  const { aktiv } = state.field(vState);
+  if (aktiv == null) return null;
+  return state.field(kritik).find((it) => it.to > aktiv) || null;
+}
+
+const part = (it, kind) => it.parts.find((p) => p.kind === kind);
+
+/* ---------- Anzeige im Text ---------- */
+
+class PunktWidget extends WidgetType {
+  constructor(art, from, aktiv, titel) { super(); this.art = art; this.from = from; this.aktiv = aktiv; this.titel = titel; }
+  eq(o) { return o.art === this.art && o.from === this.from && o.aktiv === this.aktiv && o.titel === this.titel; }
+  toDOM() {
+    const s = document.createElement('span');
+    s.className = `cm-v-punkt cm-v-punkt-${this.art}${this.aktiv ? ' cm-v-offen' : ''}`;
+    s.dataset.vfrom = String(this.from);
+    if (this.art === 'kom') s.textContent = '💬';
+    if (this.titel) s.title = this.titel;
+    return s;
+  }
+  ignoreEvent() { return false; }
+}
+
+function baue(state) {
+  const v = state.field(vState);
+  const items = state.field(kritik);
+  const sel = state.selection.ranges;
+  // Cursor im Vorschlag (und Editor fokussiert): Quelltext zeigen, damit man ihn direkt bearbeiten kann
+  const touches = (a, b) => v.fokus && sel.some((r) => r.from <= b && r.to >= a);
+  const akt = v.aktiv != null ? aktivesItem(state) : null;
+  const out = [];
+  const hidden = [];
+  const hide = (a, b) => { if (b > a) { out.push(Decoration.replace({}).range(a, b)); hidden.push([a, b]); } };
+  const ersetze = (a, b, widget) => { out.push(Decoration.replace({ widget }).range(a, b)); hidden.push([a, b]); };
+  const mark = (a, b, cls, from) => {
+    if (b > a) out.push(Decoration.mark({ class: cls, attributes: { 'data-vfrom': String(from) } }).range(a, b));
+  };
+  const vorschau = v.ansicht === 'vorschlag';
+
+  for (const it of items) {
+    if (touches(it.from, it.to)) {
+      for (const p of it.parts) mark(p.from, p.to, `cm-crit-src cm-crit-src-${p.kind}`, it.from);
+      continue;
+    }
+    const istAkt = !!akt && akt.from === it.from;
+    const offen = istAkt ? ' cm-v-offen' : '';
+    if (it.type === 'comment') { ersetze(it.from, it.to, new PunktWidget('kom', it.from, istAkt, it.comment)); continue; }
+    const P = { old: part(it, 'old'), neu: part(it, 'new'), marked: part(it, 'marked') };
+
+    if (v.modus === 'pruefen' && istAkt) {
+      // aktueller Vorschlag: alt durchgestrichen + neu, Klammern und Kommentar ausgeblendet
+      for (const p of it.parts) {
+        if (p.kind === 'old') mark(p.from, p.to, 'cm-crit-old', it.from);
+        else if (p.kind === 'new') mark(p.from, p.to, 'cm-crit-new', it.from);
+        else if (p.kind === 'marked') mark(p.from, p.to, 'cm-crit-marked', it.from);
+        else hide(p.from, p.to);
+      }
+      continue;
+    }
+    if (it.type === 'mark') {
+      hide(it.from, P.marked.from);
+      mark(P.marked.from, P.marked.to, 'cm-v-anker cm-v-kom' + offen, it.from);
+      hide(P.marked.to, it.to);
+    } else if (it.type === 'sub') {
+      const zeig = vorschau ? P.neu : P.old;
+      hide(it.from, zeig.from);
+      if (zeig.to > zeig.from) mark(zeig.from, zeig.to, `cm-v-anker${vorschau ? ' cm-v-vorschau' : ''}${offen}`, it.from);
+      else out.push(Decoration.widget({ widget: new PunktWidget('add', it.from, istAkt), side: 1 }).range(zeig.from));
+      hide(zeig.to, it.to);
+    } else if (it.type === 'add') {
+      if (vorschau) { hide(it.from, P.neu.from); mark(P.neu.from, P.neu.to, 'cm-v-anker cm-v-vorschau' + offen, it.from); hide(P.neu.to, it.to); }
+      else ersetze(it.from, it.to, new PunktWidget('add', it.from, istAkt, it.comment));
+    } else if (it.type === 'del') {
+      if (!vorschau) { hide(it.from, P.old.from); mark(P.old.from, P.old.to, 'cm-v-anker cm-v-del' + offen, it.from); hide(P.old.to, it.to); }
+      else ersetze(it.from, it.to, new PunktWidget('del', it.from, istAkt, it.comment));
+    }
+  }
+
+  // Prüfmodus: alles außer dem Absatz des aktuellen Vorschlags dämpfen
+  if (v.modus === 'pruefen' && akt) {
+    const doc = state.doc;
+    let a = doc.lineAt(akt.from).number;
+    let b = doc.lineAt(akt.to).number;
+    while (a > 1 && doc.line(a - 1).text.trim()) a--;
+    while (b < doc.lines && doc.line(b + 1).text.trim()) b++;
+    for (let n = 1; n <= doc.lines; n++) {
+      if (n < a || n > b) out.push(Decoration.line({ class: 'cm-v-dim' }).range(doc.line(n).from));
+    }
+  }
+  return { deco: Decoration.set(out, true), hidden };
+}
+
+const dekoration = StateField.define({
+  create: (s) => baue(s),
+  update(d, tr) {
+    const relevant = tr.docChanged || tr.selection ||
+      tr.effects.some((e) => e.is(setModus) || e.is(setAnsicht) || e.is(setAktiv) || e.is(setFokus));
+    return relevant ? baue(tr.state) : d;
+  },
+  provide: (f) => EditorView.decorations.from(f, (d) => d.deco),
+});
+
+/** Von den Vorschlägen ausgeblendete Bereiche – dort setzt die Live-Vorschau keine eigenen Widgets. */
+export const verborgen = (state) => state.field(dekoration).hidden;
+
+/* ---------- Aktionen ---------- */
+
+function entscheide(view, from, accept) {
+  const text = view.state.doc.toString();
+  const it = view.state.field(kritik).find((x) => x.from === from);
+  if (!it) return;
+  const ch = resolveChange(text, it, accept);
+  const v = view.state.field(vState);
+  view.dispatch({
+    changes: ch,
+    effects: v.modus === 'pruefen' ? [] : [setAktiv.of(null)],
+    userEvent: accept ? 'input.accept' : 'delete.reject',
+  });
+  if (v.modus === 'pruefen') {
+    if (!view.state.field(kritik).length) beendePruefen(view, true);
+    else if (!aktivesItem(view.state)) view.dispatch({ effects: setAktiv.of(0) });   // am Ende: von vorn
+  }
+}
+
+/** Vorgeschlagenen Text eines Vorschlags ersetzen (Eingabe in Karte oder Leiste). */
+function setzeNeu(view, from, wert) {
+  const it = view.state.field(kritik).find((x) => x.from === from);
+  const p = it && part(it, 'new');
+  if (!p) return;
+  // Zeichen, die das Markup beenden würden, nicht zulassen
+  const sauber = wert.replace(/~~\}|\+\+\}|~>/g, '');
+  view.dispatch({ changes: { from: p.from, to: p.to, insert: sauber }, userEvent: 'input.vorschlag' });
+}
+
+export function startePruefen(view) {
+  const items = view.state.field(kritik);
+  if (!items.length) return false;
+  const pos = view.state.selection.main.head;
+  const start = items.find((it) => it.to > pos) || items[0];
+  view.dispatch({ effects: [setModus.of('pruefen'), setAktiv.of(start.from)], scrollIntoView: false });
+  scrolleZu(view, start.from);
+  return true;
+}
+
+export function beendePruefen(view, fertig = false) {
+  view.dispatch({ effects: [setModus.of('lesen'), setAktiv.of(null)] });
+  view.dom.dispatchEvent(new CustomEvent('vorschlaege-modus', { bubbles: true, detail: { modus: 'lesen', fertig } }));
+  return true;
+}
+
+export function blaettern(view, richtung) {
+  const items = view.state.field(kritik);
+  const akt = aktivesItem(view.state);
+  if (!items.length) return false;
+  let i = akt ? items.findIndex((x) => x.from === akt.from) : -1;
+  i = (i + richtung + items.length) % items.length;
+  view.dispatch({ effects: setAktiv.of(items[i].from) });
+  scrolleZu(view, items[i].from);
+  return true;
+}
+
+function scrolleZu(view, pos) {
+  view.dispatch({ effects: EditorView.scrollIntoView(pos, { y: 'center' }) });
+}
+
+/* ---------- Karten, Popover, Prüf-Leiste ---------- */
+
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+/** Textfeld, das mit seinem Inhalt wächst. */
+function autoHoehe(ta) { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; }
+
+function karteInhalt(view, it, opts) {
+  const k = opts.el || el('div', 'v-karte');
+  const fokus = k.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA';
+  k.dataset.from = String(it.from);
+  if (fokus) {
+    // gerade am Tippen: nur Kopf/Kommentar auffrischen, Eingabefeld nicht anfassen
+    k.querySelector('.v-kopf .v-zeile').textContent = `Zeile ${it.line}`;
+    return k;
+  }
+  k.replaceChildren();
+  const kopf = el('div', 'v-kopf');
+  kopf.append(el('span', 'v-art', it.type === 'mark' ? 'Kommentar' : ARTEN[it.type]), el('span', 'v-zeile', `Zeile ${it.line}`));
+  if (opts.schliessen) {
+    const x = el('button', 'v-x', '×'); x.title = 'Schließen (Esc)';
+    x.onclick = () => view.dispatch({ effects: setAktiv.of(null) });
+    kopf.append(x);
+  }
+  k.append(kopf);
+
+  if (it.type === 'sub' || it.type === 'del' || it.type === 'mark') {
+    const alt = el('div', it.type === 'mark' ? 'v-zitat' : 'v-alt', it.type === 'mark' ? `„${it.oldText}“` : it.oldText);
+    k.append(alt);
+  }
+  if (it.type === 'sub' || it.type === 'add') {
+    const ta = el('textarea', 'v-neu');
+    ta.value = it.newText;
+    ta.rows = 1;
+    ta.spellcheck = true;
+    ta.lang = 'de';
+    ta.title = 'Vorschlag anpassen – Annehmen übernimmt deine Fassung';
+    ta.addEventListener('input', () => { autoHoehe(ta); setzeNeu(view, Number(k.dataset.from), ta.value); });
+    ta.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); entscheide(view, Number(k.dataset.from), true); }
+      else if (e.key === 'Escape') { e.preventDefault(); opts.esc?.(); }
+    });
+    k.append(ta);
+    requestAnimationFrame(() => autoHoehe(ta));
+  }
+  if (it.comment) k.append(el('div', 'v-kom', it.comment));
+
+  const kn = el('div', 'v-knoepfe');
+  if (it.type === 'add' || it.type === 'del' || it.type === 'sub') {
+    const ja = el('button', 'v-ja', '✓ Annehmen'); ja.title = 'Annehmen (Enter im Feld, Alt+Enter im Text)';
+    ja.onclick = () => entscheide(view, Number(k.dataset.from), true);
+    const nein = el('button', 'v-nein', '✗ Ablehnen'); nein.title = 'Ablehnen (Alt+⌫ im Text)';
+    nein.onclick = () => entscheide(view, Number(k.dataset.from), false);
+    kn.append(ja, nein);
+  } else {
+    const ok = el('button', 'v-ja', 'Erledigt'); ok.title = 'Kommentar entfernen, Text bleibt';
+    ok.onclick = () => entscheide(view, Number(k.dataset.from), false);
+    kn.append(ok);
+  }
+  k.append(kn);
+  return k;
+}
+
+class Karten {
+  constructor(view) {
+    this.view = view;
+    this.layer = el('div', 'v-layer');
+    view.dom.appendChild(this.layer);
+    this.karten = new Map();      // from → Element (Randspalte)
+    this.pop = null;
+    this.bar = null;
+    this.schedule();
+    this.onResize = () => this.schedule();
+    window.addEventListener('resize', this.onResize);
+    // Mauszeiger über Stelle ↔ Karte verbinden
+    view.contentDOM.addEventListener('mouseover', (e) => this.hover(e.target.closest?.('[data-vfrom]')?.dataset.vfrom));
+    view.contentDOM.addEventListener('mouseleave', () => this.hover(null));
+  }
+
+  update(u) {
+    if (u.docChanged || u.geometryChanged || u.viewportChanged || u.selectionSet ||
+      u.transactions.some((t) => t.effects.some((e) => e.is(setModus) || e.is(setAnsicht) || e.is(setAktiv)))) this.schedule();
+  }
+
+  // Nach der DOM-Aktualisierung von CodeMirror (die synchron im dispatch passiert) messen und setzen –
+  // als Microtask, damit mehrere Updates hintereinander nur einmal rechnen.
+  schedule() {
+    if (this.geplant) return;
+    this.geplant = true;
+    queueMicrotask(() => {
+      this.geplant = false;
+      if (!this.view.dom.isConnected) return;
+      this.schreiben(this.lesen());
+    });
+  }
+
+  lesen() {
+    const view = this.view;
+    const box = view.dom.getBoundingClientRect();
+    const scroller = view.dom.closest('.scroller') || document.documentElement;
+    const sb = scroller.getBoundingClientRect();
+    const platz = sb.right - box.right - 16;
+    const anker = (from) => {
+      const e = view.contentDOM.querySelector(`[data-vfrom="${from}"]`);
+      if (e) { const r = e.getClientRects(); return { top: r[0].top, bottom: r[r.length - 1].bottom, left: r[r.length - 1].left }; }
+      const c = view.coordsAtPos(from);
+      return c ? { top: c.top, bottom: c.bottom, left: c.left } : null;
+    };
+    const items = view.state.field(kritik);
+    const pos = new Map();
+    for (const it of items) { const a = anker(it.from); if (a) pos.set(it.from, a); }
+    return { box, sb, platz, pos };
+  }
+
+  schreiben({ box, sb, platz, pos }) {
+    const view = this.view;
+    const v = view.state.field(vState);
+    const items = view.state.field(kritik);
+    const akt = aktivesItem(view.state);
+    const rand = v.modus === 'lesen' && platz >= RAND_MIN && items.length > 0;
+    this.layer.classList.toggle('v-rand', rand);
+
+    // --- Randspalte
+    const behalten = new Set();
+    if (rand) {
+      const breite = Math.min(320, platz - 24);
+      let unten = 0;
+      for (const it of items) {
+        const a = pos.get(it.from);
+        if (!a) continue;
+        let k = this.karten.get(it.from);
+        if (!k) { k = el('div', 'v-karte v-randkarte'); this.layer.append(k); this.karten.set(it.from, k); }
+        karteInhalt(view, it, { el: k, esc: () => view.dispatch({ effects: setAktiv.of(null) }) });
+        k.classList.toggle('v-aktiv', !!akt && akt.from === it.from);
+        k.onmouseenter = () => this.hover(String(it.from));
+        k.onmouseleave = () => this.hover(null);
+        k.style.width = breite + 'px';
+        k.style.left = (box.width + 28) + 'px';
+        const soll = a.top - box.top - 6;
+        const top = Math.max(soll, unten);
+        k.style.top = top + 'px';
+        unten = top + k.offsetHeight + 8;
+        behalten.add(it.from);
+      }
+    }
+    for (const [from, k] of this.karten) if (!behalten.has(from)) { k.remove(); this.karten.delete(from); }
+
+    // --- Popover (schmales Fenster)
+    if (!rand && v.modus === 'lesen' && akt && pos.get(akt.from)) {
+      if (!this.pop) { this.pop = el('div', 'v-karte v-popover'); this.layer.append(this.pop); }
+      karteInhalt(view, akt, { el: this.pop, schliessen: true, esc: () => { view.dispatch({ effects: setAktiv.of(null) }); view.focus(); } });
+      const a = pos.get(akt.from);
+      const w = Math.min(340, box.width - 16);
+      this.pop.style.width = w + 'px';
+      this.pop.style.left = Math.max(0, Math.min(a.left - box.left - 20, box.width - w)) + 'px';
+      this.pop.style.top = (a.bottom - box.top + 8) + 'px';
+    } else if (this.pop) { this.pop.remove(); this.pop = null; }
+
+    // --- Prüf-Leiste
+    if (v.modus === 'pruefen' && akt) {
+      if (!this.bar) { this.bar = el('div', 'v-bar'); this.layer.append(this.bar); }
+      this.leiste(akt, items);
+      this.bar.style.left = Math.max(box.left, sb.left + 8) + 'px';
+      this.bar.style.width = Math.min(box.width, sb.width - 16) + 'px';
+    } else if (this.bar) { this.bar.remove(); this.bar = null; }
+  }
+
+  leiste(akt, items) {
+    const view = this.view;
+    const bar = this.bar;
+    const i = items.findIndex((x) => x.from === akt.from);
+    const neu = bar.dataset.from !== String(akt.from);
+    bar.dataset.from = String(akt.from);
+    if (!bar.firstChild) {
+      const nav = el('div', 'v-bar-nav');
+      const zur = el('button', '', '←'); zur.title = 'Vorheriger (⇧Tab)'; zur.onclick = () => blaettern(view, -1);
+      const pos = el('span', 'v-bar-pos');
+      const vor = el('button', '', '→'); vor.title = 'Nächster (Tab)'; vor.onclick = () => blaettern(view, 1);
+      const ende = el('button', 'v-bar-ende', 'Fertig'); ende.title = 'Prüfen beenden (Esc)'; ende.onclick = () => beendePruefen(view);
+      nav.append(zur, pos, vor, ende);
+      const karte = el('div', 'v-karte v-barkarte');
+      bar.append(karte, nav);
+      bar.addEventListener('keydown', (e) => {
+        if (e.key === 'Tab') { e.preventDefault(); blaettern(view, e.shiftKey ? -1 : 1); }
+        else if (e.key === 'Escape') { e.preventDefault(); beendePruefen(view); view.focus(); }
+        else if (e.key === 'Backspace' && e.altKey) { e.preventDefault(); entscheide(view, Number(bar.dataset.from), false); }
+      });
+    }
+    bar.querySelector('.v-bar-pos').textContent = `${i + 1} / ${items.length}`;
+    const karte = bar.querySelector('.v-barkarte');
+    karteInhalt(view, akt, { el: karte, esc: () => { beendePruefen(view); view.focus(); } });
+    if (neu) {
+      // neues Ziel: Fokus ins Eingabefeld (bzw. auf „Annehmen“/„Erledigt“), damit Tastatur sofort geht
+      requestAnimationFrame(() => (karte.querySelector('textarea') || karte.querySelector('.v-ja'))?.focus({ preventScroll: true }));
+    }
+  }
+
+  hover(from) {
+    for (const [f, k] of this.karten) k.classList.toggle('v-hover', String(f) === from);
+    for (const e of this.view.contentDOM.querySelectorAll('.cm-v-hover')) e.classList.remove('cm-v-hover');
+    if (from != null) for (const e of this.view.contentDOM.querySelectorAll(`[data-vfrom="${from}"]`)) e.classList.add('cm-v-hover');
+  }
+
+  destroy() {
+    window.removeEventListener('resize', this.onResize);
+    this.layer.remove();
+  }
+}
+
+/* ---------- Erweiterung ---------- */
+
+export function vorschlaege() {
+  return [
+    kritik,
+    vState,
+    dekoration,
+    EditorView.focusChangeEffect.of((_s, fokus) => setFokus.of(fokus)),
+    ViewPlugin.fromClass(Karten),
+    EditorView.domEventHandlers({
+      mousedown(e, view) {
+        const t = e.target.closest?.('[data-vfrom]');
+        if (!t || e.button !== 0 || e.altKey) return false;   // Alt+Klick: Cursor setzen, Quelltext zeigen
+        e.preventDefault();
+        const from = Number(t.dataset.vfrom);
+        const v = view.state.field(vState);
+        const akt = aktivesItem(view.state);
+        const ziel = v.modus === 'pruefen' || !akt || akt.from !== from ? from : null;
+        view.dispatch({ effects: setAktiv.of(ziel) });
+        return true;
+      },
+      keydown(e, view) {
+        const v = view.state.field(vState);
+        if (e.key !== 'Escape') return false;
+        if (v.modus === 'pruefen') { beendePruefen(view); return true; }
+        if (v.aktiv != null) { view.dispatch({ effects: setAktiv.of(null) }); return true; }
+        return false;
+      },
+    }),
+  ];
+}

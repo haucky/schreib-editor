@@ -2,6 +2,15 @@
 // Ergebnis in der Konsole (SELFTEST …) und als Seitentitel. Headless:
 //   chrome --headless=new --enable-logging=stderr --virtual-time-budget=8000 --dump-dom "http://127.0.0.1:8765/?demo&selftest"
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Warten, bis fn() etwas Wahres liefert (Karten erscheinen erst im nächsten Animations-Frame). */
+async function until(fn, ms = 2000) {
+  const ende = Date.now() + ms;
+  for (;;) {
+    const r = fn();
+    if (r || Date.now() > ende) return r;
+    await wait(16);
+  }
+}
 
 export async function run({ S, save, poll, openFile, renderPanel, fsx }) {
   const results = [];
@@ -21,17 +30,57 @@ export async function run({ S, save, poll, openFile, renderPanel, fsx }) {
     check('Mehrere Stellen (APA, alphabetisch)', [...dom.querySelectorAll('.cm-beleg-text')].some((x) => x.textContent === '(Daykin et al., 2018, S. 1; Pearce et al., 2015, S. 1)'),
       [...dom.querySelectorAll('.cm-beleg-text')].map((x) => x.textContent).join(' | '));
     check('Karte mit beiden Zitaten', [...dom.querySelectorAll('.cm-beleg-indirekt .cm-card-quote')].length >= 2);
-    check('Vorschlag mit ✓/✗', dom.querySelectorAll('.cm-crit-actions button').length >= 2);
-    check('Kommentar sichtbar', dom.querySelector('.cm-kommentar-text')?.textContent.includes('Fachbegriff'));
+    // Vorschläge leise: kein Markup, keine Knöpfe im Text – nur eine unterstrichene Stelle
+    const anker = () => [...dom.querySelectorAll('.cm-v-anker')].find((x) => x.textContent === 'Langzeitstudie');
+    check('Vorschlag leise im Text', anker() && !dom.textContent.includes('{~~') && !dom.querySelector('.cm-crit-new'),
+      dom.textContent.slice(0, 200));
+    // Ansicht „Mit Vorschlägen“
+    document.querySelector('[data-ansicht="vorschlag"]').click();
+    await wait(20);
+    check('Ansicht mit Vorschlägen', [...dom.querySelectorAll('.cm-v-vorschau')].some((x) => x.textContent === 'Längsschnittstudie'));
+    document.querySelector('[data-ansicht="original"]').click();
+    await wait(20);
 
-    // „Erledigt“ am angehängten Kommentar entfernt nur den Kommentar
-    const done = [...dom.querySelectorAll('.cm-kommentar-done')][0];
-    done.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    check('Erledigt: nur Kommentar weg', ed.value.includes('{~~Langzeitstudie~>Längsschnittstudie~~} mit') && !ed.value.includes('Fachbegriff'), ed.value.slice(150, 300));
+    // Klick öffnet Karte; Vorschlag vor dem Annehmen anpassen
+    anker().dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+    const karte = await until(() => document.querySelector('.v-popover, .v-randkarte.v-aktiv'));
+    const ta = karte?.querySelector('textarea');
+    check('Karte mit Eingabefeld', ta && ta.value === 'Längsschnittstudie', karte?.textContent || `karten=${document.querySelectorAll('.v-karte').length} layer=${document.querySelector('.v-layer')?.className} offen=${dom.querySelectorAll('.cm-v-offen').length}`);
+    if (!ta) throw new Error('keine Karte');
+    ta.focus();
+    ta.value = 'Längsschnittstudie (sieben Monate)';
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    await wait(30);
+    check('Vorschlag angepasst', ed.value.includes('{~~Langzeitstudie~>Längsschnittstudie (sieben Monate)~~}'), ed.value.slice(150, 320));
+    check('Eingabefeld bleibt beim Tippen', document.activeElement === ta);
+    karte.querySelector('.v-ja').click();
+    await wait(30);
+    check('Angepasste Fassung angenommen', ed.value.includes('eine Längsschnittstudie (sieben Monate) mit') && !ed.value.includes('{~~'), ed.value.slice(150, 320));
 
-    // ✓ nimmt die Ersetzung an
-    dom.querySelector('.cm-crit-yes').dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    check('Annehmen', ed.value.includes('eine Längsschnittstudie mit') && !ed.value.includes('{~~'), ed.value.slice(150, 300));
+    // Prüfmodus: ein Vorschlag nach dem anderen, anpassen und weiterschreiben ohne den Modus zu verlassen
+    ed.dispatch({ changes: { from: ed.value.length, insert: '\nDas ist {~~gut~>sehr gut~~} so.\n' } });
+    ed.jumpTo(0);
+    document.getElementById('btn-pruefen').click();
+    await until(() => document.querySelector('.v-bar'));
+    check('Prüfmodus an', ed.modus === 'pruefen' && document.querySelector('.v-bar') && dom.querySelector('.cm-v-dim'));
+    const bar = () => document.querySelector('.v-bar');
+    bar().dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    const bta = await until(() => bar().querySelector('textarea'));
+    check('Prüfmodus: nächster Vorschlag', bta && bta.value === 'sehr gut', bar().textContent);
+    bta.value = 'ziemlich gut';
+    bta.dispatchEvent(new Event('input', { bubbles: true }));
+    ed.dispatch({ changes: { from: ed.value.indexOf('# '), insert: 'X' } });   // woanders im Text tippen
+    await wait(100);
+    check('Prüfmodus bleibt beim Editieren', ed.modus === 'pruefen' && bar().querySelector('textarea')?.value === 'ziemlich gut');
+    bar().querySelector('.v-ja').click();
+    await until(() => bar() && !bar().querySelector('textarea'));
+    check('Prüfmodus: angepasst angenommen', ed.value.includes('Das ist ziemlich gut so.'), ed.value.slice(-60));
+    check('Prüfmodus: springt weiter', ed.modus === 'pruefen' && bar()?.textContent.includes('Eisbrecher'), bar()?.textContent);
+    bar().querySelector('.v-ja').click();   // Kommentar erledigt → nichts mehr offen
+    await until(() => !bar());
+    check('Prüfmodus endet, wenn alles erledigt', ed.modus === 'lesen' && !bar() && ed.value.includes('Eisbrecher') && !ed.value.includes('{=='));
+    ed.dispatch({ changes: { from: ed.value.indexOf('X# '), to: ed.value.indexOf('X# ') + 1 } });
+    ed.dispatch({ changes: { from: ed.value.indexOf('\nDas ist ziemlich'), to: ed.value.length, insert: '\n' } });
 
     // Speichern schreibt in den Ordner
     await save();
@@ -80,7 +129,7 @@ export async function run({ S, save, poll, openFile, renderPanel, fsx }) {
     // Vorschläge-Panel
     S.tab = 'vorschlaege';
     renderPanel();
-    check('Vorschläge-Panel', document.querySelectorAll('#panel-body .karte').length >= 1);
+    check('Vorschläge-Panel', document.querySelector('#panel-body .leer') || document.querySelectorAll('#panel-body .karte').length >= 1);
 
     // Gliederung: Abschnitt verschieben per Drag & Drop
     S.tab = 'gliederung';
@@ -96,11 +145,10 @@ export async function run({ S, save, poll, openFile, renderPanel, fsx }) {
 
     // Querverweis [Fazit](#fazit) springt in die andere Datei, ohne Seitenwechsel
     ed.jumpTo(0);
-    await new Promise((r) => setTimeout(r, 50));
-    const link = [...document.querySelectorAll('.md-editor .cm-weblink')].find((a) => a.getAttribute('href') === '#fazit');
+    const link = await until(() => [...document.querySelectorAll('.md-editor .cm-weblink')].find((a) => a.getAttribute('href') === '#fazit'));
     const vorher = location.href;
     link.click();
-    await new Promise((r) => setTimeout(r, 100));
+    await until(() => S.file.path.endsWith('03-fazit.md'));
     check('Querverweis öffnet Kapitel', S.file.path.endsWith('03-fazit.md') && location.href === vorher, S.file.path);
     await openFile(path);
 

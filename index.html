@@ -66,6 +66,13 @@
           <div id="doc-path" class="doc-path"></div>
           <div id="doc-welle" class="doc-welle"></div>
         </div>
+        <div id="v-steuerung" class="v-steuerung" hidden>
+          <div class="seg" role="group" aria-label="Vorschläge anzeigen">
+            <button data-ansicht="original" title="Text wie im PDF – Vorschläge nur unterstrichen">Original</button>
+            <button data-ansicht="vorschlag" title="Text so lesen, als wären alle Vorschläge angenommen">Mit Vorschlägen</button>
+          </div>
+          <button id="btn-pruefen" class="btn small" title="Vorschläge einzeln durchgehen (Esc beendet)">Prüfen</button>
+        </div>
         <select id="welle-select" class="welle-select" aria-label="Welle dieser Datei" title="Welle dieser Datei"></select>
         <span id="save-state" class="save-state"></span>
         <button id="btn-panel" class="icon-btn" title="Seitenpanel (⌘.)" aria-label="Seitenpanel">◧</button>
