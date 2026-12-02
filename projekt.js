@@ -108,12 +108,37 @@ export function belegGruppen(zs) {
   return [...map.values()].map(([z, s]) => [z, s.join(', ')]);
 }
 
-/** Anzeige wie im PDF: „(vgl. Pearce u. a. 2015, S. 1)“, „Pearce u. a. (2015, S. 1)“, „(Pearce u. a. 2015, S. 1)“. */
-export function belegText(form, zs, praefix = STANDARD_PRAEFIX) {
-  const g = belegGruppen(zs);
+/** Einstellung eines Projekts: projekt.yaml vor Hochschul-Profil (vorlagen/richtlinien/<r>/profil.yaml). */
+export function wert(p, key, standard = '') {
+  if (p?.cfg && key in p.cfg) return p.cfg[key];
+  if (p?.profil && key in p.profil) return p.profil[key];
+  return standard;
+}
+
+/** APA: 1 Name · A & B (in Klammern) bzw. A und B (im Satz) · ab 3: A et al. */
+function apaNamen(z, imSatz) {
+  const n = (z.namen || []).filter(Boolean);
+  if (!n.length) return autorVon(z).replace(' u. a.', ' et al.').replace(' und ', imSatz ? ' und ' : ' & ');
+  if (n.length === 1) return n[0];
+  if (n.length === 2) return `${n[0]} ${imSatz ? 'und' : '&'} ${n[1]}`;
+  return `${n[0]} et al.`;
+}
+
+/**
+ * Anzeige wie im PDF.
+ *   autorjahr: „(vgl. Pearce u. a. 2015, S. 1)“, „Pearce u. a. (2015, S. 1)“
+ *   apa:       „(Pearce et al., 2015, S. 1)“,    „Pearce et al. (2015, S. 1)“ – mehrere Quellen alphabetisch
+ */
+export function belegText(form, zs, praefix = STANDARD_PRAEFIX, weise = 'autorjahr') {
+  const apa = weise === 'apa';
+  let g = belegGruppen(zs);
+  if (apa && form === 'indirekt') {
+    g = [...g].sort((a, b) => apaNamen(a[0], false).localeCompare(apaNamen(b[0], false), 'de') || jahrVon(a[0]).localeCompare(jahrVon(b[0])));
+  }
   const s = (seiten) => (seiten ? `, S. ${seiten}` : '');
-  if (form === 'autor') return g.map(([z, seiten]) => `${autorVon(z)} (${jahrVon(z)}${s(seiten)})`).join(' und ');
-  const teile = g.map(([z, seiten]) => `${autorVon(z)} ${jahrVon(z)}${s(seiten)}`).join('; ');
+  const name = (z, imSatz) => (apa ? apaNamen(z, imSatz) : autorVon(z));
+  if (form === 'autor') return g.map(([z, seiten]) => `${name(z, true)} (${jahrVon(z)}${s(seiten)})`).join(' und ');
+  const teile = g.map(([z, seiten]) => `${name(z, false)}${apa ? ',' : ''} ${jahrVon(z)}${s(seiten)}`).join('; ');
   return `(${form === 'indirekt' && praefix ? praefix + ' ' : ''}${teile})`;
 }
 

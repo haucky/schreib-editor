@@ -16,9 +16,9 @@ export async function run({ S, save, poll, openFile, renderPanel, fsx }) {
     // Live-Vorschau: Zitat-Code als Zitat, Vorschlag mit Knöpfen, Kommentar mit „Erledigt“
     const dom = document.querySelector('.md-editor');
     check('Wörtliches Zitat gerendert', dom.querySelector('.cm-beleg-direkt .cm-zitat-text')?.textContent.includes('faster bonding'));
-    check('Autor im Satz', dom.querySelector('.cm-beleg-autor-text')?.textContent === 'Pearce u. a. (2015, S. 1)',
+    check('Autor im Satz (APA)', dom.querySelector('.cm-beleg-autor-text')?.textContent === 'Pearce et al. (2015, S. 1)',
       dom.querySelector('.cm-beleg-autor-text')?.textContent);
-    check('Mehrere Stellen', [...dom.querySelectorAll('.cm-beleg-text')].some((x) => x.textContent === '(vgl. Pearce u. a. 2015, S. 1; Daykin u. a. 2018, S. 1)'),
+    check('Mehrere Stellen (APA, alphabetisch)', [...dom.querySelectorAll('.cm-beleg-text')].some((x) => x.textContent === '(Daykin et al., 2018, S. 1; Pearce et al., 2015, S. 1)'),
       [...dom.querySelectorAll('.cm-beleg-text')].map((x) => x.textContent).join(' | '));
     check('Karte mit beiden Zitaten', [...dom.querySelectorAll('.cm-beleg-indirekt .cm-card-quote')].length >= 2);
     check('Vorschlag mit ✓/✗', dom.querySelectorAll('.cm-crit-actions button').length >= 2);
@@ -65,6 +65,7 @@ export async function run({ S, save, poll, openFile, renderPanel, fsx }) {
     document.getElementById('panel-body').innerHTML = '';
     renderPanel();
     const body = document.getElementById('panel-body');
+    check('Richtlinie in der Seitenleiste', document.getElementById('projekt-info').textContent.includes('Richtlinie KH Freiburg'));
     check('Zitate-Panel', body.textContent.includes('Pearce u. a. 2015') && body.querySelector('.benutzt'));
     ed.jumpTo(ed.value.length);
     ed.insert('\nNeuer Satz ');

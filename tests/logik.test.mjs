@@ -47,6 +47,15 @@ assert.equal(P.belegText('indirekt', [za, zb, zc]), '(vgl. Pearce u. a. 2015, S.
 assert.equal(P.belegText('indirekt', [za], ''), '(Pearce u. a. 2015, S. 1)');
 assert.equal(P.belegText('autor', [za]), 'Pearce u. a. (2015, S. 1)');
 assert.equal(P.belegText('direkt', [za]), '(Pearce u. a. 2015, S. 1)');
+const pa = { ...za, namen: ['Pearce', 'Launay', 'Dunbar'] };
+const pb = { citekey: 'mueller2020', seite: '7', namen: ['Müller', 'Schmidt'], jahr: '2020' };
+assert.equal(P.belegText('indirekt', [pa, pb], '', 'apa'), '(Müller & Schmidt, 2020, S. 7; Pearce et al., 2015, S. 1)');
+assert.equal(P.belegText('autor', [pb], '', 'apa'), 'Müller und Schmidt (2020, S. 7)');
+assert.equal(P.belegText('direkt', [pa], '', 'apa'), '(Pearce et al., 2015, S. 1)');
+assert.equal(P.belegText('indirekt', [pa], 'vgl.', 'apa'), '(vgl. Pearce et al., 2015, S. 1)');
+assert.equal(P.wert({ cfg: { a: '' }, profil: { a: 'x', b: 'y' } }, 'a', 'z'), '');
+assert.equal(P.wert({ cfg: {}, profil: { b: 'y' } }, 'b', 'z'), 'y');
+assert.equal(P.wert({ cfg: {}, profil: {} }, 'c', 'z'), 'z');
 assert.equal(P.ankerVon('# Hintergrund {#sec:hintergrund}'), 'sec:hintergrund');
 assert.equal(P.ankerVon('## Frage: Was weiß man?'), 'frage-was-weiß-man');
 assert.equal(P.findeAnker('x\n# Hintergrund {#sec:hintergrund}\n', 'sec:hintergrund'), 2);

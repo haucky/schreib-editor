@@ -8,7 +8,7 @@ import { createEditor } from './editor.js';
 import { findCritic, ARTEN } from './critic.js';
 import {
   WELLEN, parseYamlFlat, projektWelle, dateiWelle, welleChange, umfangWoerter, woerter, codesIn, bibKeys,
-  outline, canMove, moveSection, tageBis, findeAnker, STANDARD_PRAEFIX,
+  outline, canMove, moveSection, tageBis, findeAnker, STANDARD_PRAEFIX, wert,
 } from './projekt.js';
 import { applyTheme, getTheme, nextTheme, THEMES } from './theme.js';
 
@@ -132,7 +132,8 @@ async function start() {
     save: () => save(),
     zitate: () => S.p?.zitate || {},
     bib: () => S.p?.bib || new Set(),
-    praefix: () => S.p?.cfg.beleg_praefix ?? STANDARD_PRAEFIX,
+    praefix: () => wert(S.p, 'beleg_praefix', STANDARD_PRAEFIX),
+    zitierweise: () => wert(S.p, 'zitierweise', 'autorjahr'),
     openAnchor,
   });
   try {
@@ -165,7 +166,7 @@ async function loadProjektListe() {
 
 async function openProjekt(name) {
   if (!(await flush())) { $('projekt-select').value = S.p?.name || name; return; }
-  S.p = { name, dir: `projekte/${name}`, cfg: {}, claude: '', bib: new Set(), zitate: {}, zitateErzeugt: '',
+  S.p = { name, dir: `projekte/${name}`, cfg: {}, profil: {}, claude: '', bib: new Set(), zitate: {}, zitateErzeugt: '',
     text: [], notizen: [], inhalte: new Map(), mt: {} };
   ls.set('projekt', name);
   $('projekt-select').value = name;
@@ -197,6 +198,13 @@ async function refreshProjekt() {
   let marks = false;
   const yaml = await readIfChanged(`${p.dir}/projekt.yaml`);
   if (yaml !== undefined) { p.cfg = parseYamlFlat(yaml || ''); changed = marks = true; }
+  // Hochschul-Profil (richtlinie: "kh-freiburg") liefert Standardwerte, projekt.yaml geht vor
+  const r = /^[\w-]+$/.test(p.cfg.richtlinie || '') ? p.cfg.richtlinie : '';
+  if (r !== p.richtlinie) { p.richtlinie = r; delete p.mt[`vorlagen/richtlinien/${r}/profil.yaml`]; p.profil = {}; marks = changed = true; }
+  if (r) {
+    const prof = await readIfChanged(`vorlagen/richtlinien/${r}/profil.yaml`);
+    if (prof !== undefined) { p.profil = parseYamlFlat(prof || ''); changed = marks = true; }
+  }
   const claude = await readIfChanged(`${p.dir}/CLAUDE.md`);
   if (claude !== undefined) { p.claude = claude || ''; p.inhalte.set(`${p.dir}/CLAUDE.md`, p.claude); changed = true; }
   const bib = await readIfChanged(`${p.dir}/literatur.bib`);
@@ -416,6 +424,7 @@ function renderSidebar() {
     const rest = tage == null ? '' : tage < 0 ? `vor ${-tage} Tagen` : tage === 0 ? 'heute' : `noch ${tage} Tage`;
     zeilen.push(`<div class="zeile"><span>Abgabe ${esc(fmtDatum(p.cfg.abgabe))}</span><span class="muted">${rest}</span></div>`);
   }
+  if (p.richtlinie) zeilen.push(`<div class="zeile"><span>Richtlinie ${esc(wert(p, 'name', p.richtlinie))}</span><span class="muted">${esc(wert(p, 'zitierweise', '') === 'apa' ? 'APA' : '')}</span></div>`);
   zeilen.push(`<div class="zeile"><span>${welle ? `Welle ${welle} · ${esc(WELLEN[welle].name)}` : 'Welle: nicht festgelegt'}</span></div>`);
   if (ziel) {
     const pct = Math.min(100, Math.round((summe / ziel) * 100));
@@ -594,7 +603,7 @@ function renderZitate(body) {
     if (!gruppen.has(a.citekey)) gruppen.set(a.citekey, []);
     gruppen.get(a.citekey).push([code, a]);
   }
-  const html = [`<p class="panel-hint"><b>Beleg</b> setzt <code>((Code))</code> → (vgl. Autor Jahr, S.) – steht der Cursor direkt
+  const html = [`<p class="panel-hint"><b>Beleg</b> setzt <code>((Code))</code> → (Autor, Jahr, S.) – steht der Cursor direkt
     hinter einem Beleg, kommt die Stelle dazu. <b>Autor im Satz</b> → Autor (Jahr, S.). <b>Wörtlich</b> → „Zitat“ (Autor Jahr, S.).
     ${S.p.zitateErzeugt ? `Stand: ${esc(S.p.zitateErzeugt.replace('T', ' '))} (<code>make zitate</code> aktualisiert).` : ''}</p>`];
   for (const [ck, liste] of gruppen) {

@@ -88,10 +88,10 @@ function card(...children) {
 
 /** Beleg aus Zotero-Markierungen: ((KEY)) / ((@KEY)) / „((KEY))“ – angezeigt wie im PDF, Karte mit Zitaten. */
 class BelegWidget extends WidgetType {
-  constructor(form, codes, zs, praefix) {
+  constructor(form, codes, zs, praefix, weise) {
     super();
-    this.form = form; this.codes = codes; this.zs = zs; this.praefix = praefix;
-    this.sig = JSON.stringify([form, codes, zs, praefix]);
+    this.form = form; this.codes = codes; this.zs = zs; this.praefix = praefix; this.weise = weise;
+    this.sig = JSON.stringify([form, codes, zs, praefix, weise]);
   }
   eq(o) { return o.sig === this.sig; }
   toDOM() {
@@ -105,7 +105,7 @@ class BelegWidget extends WidgetType {
     }
     const zs = this.zs;
     wrap.style.setProperty('--zf', zs[0].farbe || 'var(--violet)');
-    const anzeige = belegText(this.form, zs, this.praefix);
+    const anzeige = belegText(this.form, zs, this.praefix, this.weise);
     if (this.form === 'direkt') {
       wrap.append(el('span', 'cm-zitat-text', `„${(zs[0].text || '').trim().replace(/[\s:;,]+$/, '')}“`));
       wrap.append(el('span', 'cm-zitat-src', anzeige));
@@ -355,10 +355,11 @@ function livePreview(ctx) {
 
       // 4. Belege aus Zotero-Markierungen
       const praefix = ctx.praefix();
+      const weise = ctx.zitierweise();
       for (const b of belegeIn(doc)) {
         if (skip(b.from)) continue;
         if (touches(b.from, b.to)) { mark(b.from, b.to, 'cm-code-src'); continue; }
-        replace(b.from, b.to, { widget: new BelegWidget(b.form, b.codes, b.codes.map((c) => zitate[c] || null), praefix) });
+        replace(b.from, b.to, { widget: new BelegWidget(b.form, b.codes, b.codes.map((c) => zitate[c] || null), praefix, weise) });
       }
 
       // 5. Pandoc-Zitate
@@ -435,6 +436,7 @@ function continueList(view) {
 /**
  * opts: { parent, doc, onChange(text), onCursor(pos), save(), placeholder,
  *         zitate() → { CODE: {…} }, bib() → Set<citekey>, praefix() → "vgl." | "",
+ *         zitierweise() → "autorjahr" | "apa",
  *         openAnchor(id) – Querverweis [Text](#id) angeklickt }
  */
 export function createEditor(opts) {
@@ -442,6 +444,7 @@ export function createEditor(opts) {
     zitate: opts.zitate || (() => ({})),
     bib: opts.bib || (() => new Set()),
     praefix: opts.praefix || (() => STANDARD_PRAEFIX),
+    zitierweise: opts.zitierweise || (() => 'autorjahr'),
     openAnchor: opts.openAnchor,
   };
   const extensions = () => [

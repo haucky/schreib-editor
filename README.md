@@ -16,6 +16,10 @@ auf einem lokalen Schreib-Ordner (`CLAUDE.md`, `projekte/<name>/text|notizen`, `
   markierte Originaltext und `zotero://open-pdf/…` direkt zur Stelle. Panel „Zitate“ listet alle Markierungen,
   zeigt, welche im Text stehen, und fügt Belege ein („Beleg“ direkt hinter einem Beleg ergänzt ihn).
   „vgl.“ aus `projekt.yaml` → `beleg_praefix`.
+- **Hochschul-Profil**: `richtlinie: "kh-freiburg"` in `projekt.yaml` lädt
+  `vorlagen/richtlinien/<r>/profil.yaml` als Standard (Werte in `projekt.yaml` gehen vor). Mit
+  `zitierweise: "apa"` erscheinen Belege wie im PDF als „(Pearce et al., 2015, S. 1)“, mehrere Quellen
+  alphabetisch.
 - **Querverweise** `[Text](#sec:x)` springen zur Überschrift, auch in anderen Kapiteln.
 - **Pandoc-Zitate** `[@key, S]` hervorgehoben, Schlüssel ohne Eintrag in `literatur.bib` rot.
 - **Wellen** (1 Ideen · 2 Fragen · 3 Antworten & Belege · 4 Überarbeiten) pro Projekt
