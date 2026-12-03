@@ -314,3 +314,33 @@ code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-si
 .v-bar-nav button { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 3px 8px; font-size: .82rem; color: var(--text); }
 .v-bar-pos { font-size: .8rem; color: var(--muted); min-width: 3.2em; text-align: center; }
 .v-bar-ende { margin-left: 6px; }
+
+/* ---------- Abschnitts-Kommentare: Band im Text, Klammer links ---------- */
+.md-editor .cm-a-band { display: flex; gap: .55rem; align-items: flex-start; margin: .15rem 0 .5rem; padding: .4rem .55rem .4rem .7rem;
+  border-left: 3px solid currentColor; border-radius: 0 8px 8px 0; font: 14px/1.45 system-ui, -apple-system, sans-serif;
+  color: var(--violet); background: rgba(108, 113, 196, .07); transition: box-shadow .15s; }
+.md-editor .cm-a-band.cm-a-hell { box-shadow: 0 0 0 1px currentColor; }
+.md-editor .cm-a-icon { flex: none; line-height: 1.45; }
+.md-editor .cm-a-body { flex: 1; color: var(--text-2); cursor: text; }
+.md-editor .cm-a-body b { color: var(--text); font-weight: 600; }
+.md-editor .cm-a-art { display: block; font-size: .66rem; text-transform: uppercase; letter-spacing: .06em; color: inherit; opacity: .85; }
+.md-editor .cm-a-band .cm-a-art { color: currentColor; }
+.md-editor .cm-a-x { flex: none; border: 0; background: transparent; color: var(--muted); font-size: 1.05rem; line-height: 1; cursor: pointer; padding: 0 .2rem; border-radius: 4px; }
+.md-editor .cm-a-x:hover { background: var(--surface); color: var(--text); }
+.md-editor .cm-a-faden { color: var(--yellow); background: rgba(181, 137, 0, .08); }
+.md-editor .cm-a-hinweis { color: var(--cyan); background: rgba(42, 161, 152, .08); }
+.md-editor .cm-a-luecke { color: var(--red); background: rgba(220, 50, 47, .06); }
+.md-editor .cm-a-luecke .cm-a-icon { font-weight: 700; width: 1em; text-align: center; }
+.md-editor .cm-line.cm-a-bereich { position: relative; transition: background .15s; }
+.md-editor .cm-line.cm-a-bereich-faden::before, .md-editor .cm-line.cm-a-bereich-abschnitt::after {
+  content: ""; position: absolute; top: 0; bottom: 0; border-left: 2px solid; opacity: .4; pointer-events: none; }
+.md-editor .cm-line.cm-a-bereich-faden::before { left: -14px; border-color: var(--yellow); }
+.md-editor .cm-line.cm-a-bereich-abschnitt::after { left: -20px; border-color: var(--violet); }
+.md-editor .cm-line.cm-a-hell { background: rgba(108, 113, 196, .06); }
+.md-editor .cm-line.cm-a-hell::before, .md-editor .cm-line.cm-a-hell::after { opacity: 1; }
+.md-editor .cm-a-strecke { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin: 0 0 1rem; font: 13px/1.35 system-ui, -apple-system, sans-serif; }
+.md-editor .cm-a-strecke button { border: 1px solid rgba(181, 137, 0, .45); background: rgba(181, 137, 0, .07); color: var(--text); border-radius: 8px;
+  padding: .2rem .5rem; cursor: pointer; font: inherit; max-width: 15rem; text-align: left; }
+.md-editor .cm-a-strecke button b { color: var(--yellow); margin-right: .3rem; }
+.md-editor .cm-a-pf { color: var(--muted); }
+.md-editor .cm-a-frage { color: var(--red); font-weight: 700; cursor: help; padding: 0 .25rem; }

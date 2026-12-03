@@ -18,11 +18,17 @@ const setFokus = StateEffect.define();
 
 const RAND_MIN = 300;   // so viel Platz rechts neben dem Text → Karten am Rand
 
-/** Alle Vorschläge des Dokuments (einmal pro Änderung geparst). */
-const kritik = StateField.define({
-  create: (s) => findCritic(s.doc.toString()),
-  update: (v, tr) => (tr.docChanged ? findCritic(tr.state.doc.toString()) : v),
+/** Vorschläge und Kommentare an Stellen (einmal pro Änderung geparst) – ohne Abschnitts-Kommentare. */
+const parse = (doc) => {
+  const alle = findCritic(doc.toString());
+  return { stellen: alle.filter((it) => !it.block), bloecke: alle.filter((it) => it.block) };
+};
+const geparst = StateField.define({
+  create: (s) => parse(s.doc),
+  update: (v, tr) => (tr.docChanged ? parse(tr.state.doc) : v),
 });
+const kritik = { feld: geparst };   // Kurzform: feld(state, kritik) → Stellen
+const feld = (state, f) => (f === kritik ? state.field(geparst).stellen : state.field(f));
 
 export const vState = StateField.define({
   create: () => ({ modus: 'lesen', ansicht: 'original', aktiv: null, fokus: false }),
@@ -40,16 +46,139 @@ export const vState = StateField.define({
   },
 });
 
-export const vorschlaegeIn = (state) => state.field(kritik);
+export const vorschlaegeIn = (state) => feld(state, kritik);
 
 /** Vorschlag an/nach der aktiven Position (im Prüfmodus: nach dem Erledigen automatisch der nächste). */
 export function aktivesItem(state) {
   const { aktiv } = state.field(vState);
   if (aktiv == null) return null;
-  return state.field(kritik).find((it) => it.to > aktiv) || null;
+  return feld(state, kritik).find((it) => it.to > aktiv) || null;
 }
 
 const part = (it, kind) => it.parts.find((p) => p.kind === kind);
+
+/* ---------- Abschnitts-Kommentare (allein in einer Zeile, nicht an Text gebunden) ---------- */
+
+const BLOCK = {
+  faden: ['🧵', 'Roter Faden'], luecke: ['?', 'Lücke im roten Faden'], abschnitt: ['💬', 'Zum Abschnitt'],
+  hinweis: ['💡', 'Hinweis'], leser: ['💬', 'Leser'],
+};
+
+/** Zeilen [von, bis], für die ein Abschnitts-Kommentar gilt: bis zur nächsten Überschrift gleicher oder höherer
+ *  Ebene bzw. bis zum nächsten Kommentar derselben Art (Faden endet auch an einer Lücke). */
+function bereich(doc, it, bloecke) {
+  const start = doc.lineAt(it.from).number;
+  let ebene = 7;
+  for (let n = start - 1; n >= 1; n--) {
+    const h = /^(#{1,6})\s/.exec(doc.line(n).text);
+    if (h) { ebene = h[1].length; break; }
+  }
+  const gruppe = (b) => (b.art === 'luecke' ? 'faden' : b.art);
+  const ende = new Set(bloecke.filter((b) => b !== it && gruppe(b.block) === gruppe(it.block)).map((b) => doc.lineAt(b.from).number));
+  let bis = start;
+  for (let n = start + 1; n <= doc.lines; n++) {
+    const h = /^(#{1,6})\s/.exec(doc.line(n).text);
+    if ((h && h[1].length <= ebene) || ende.has(n)) break;
+    bis = n;
+  }
+  while (bis > start && !doc.line(bis).text.trim()) bis--;
+  let von = start + 1;
+  while (von <= bis && !doc.line(von).text.trim()) von++;
+  return von <= bis ? [von, bis] : null;
+}
+
+function hellBereich(view, from, an) {
+  for (const e of view.contentDOM.querySelectorAll(`.cm-a-b-${from}, .cm-a-band[data-afrom="${from}"]`)) e.classList.toggle('cm-a-hell', an);
+}
+
+/** Zeile eines Abschnitts-Kommentars löschen (und eine dadurch doppelte Leerzeile). */
+function entferneZeile(view, from) {
+  const doc = view.state.doc;
+  const l = doc.lineAt(from);
+  let a = l.from, b = l.to;
+  if (l.number < doc.lines) {
+    b = l.to + 1;
+    const vor = l.number > 1 && !doc.line(l.number - 1).text.trim();
+    const nach = doc.line(l.number + 1);
+    if (vor && !nach.text.trim()) b = nach.number < doc.lines ? nach.to + 1 : nach.to;
+  } else if (l.number > 1) a = l.from - 1;
+  view.dispatch({ changes: { from: a, to: b }, userEvent: 'delete.kommentar' });
+  view.dom.dispatchEvent(new CustomEvent('vorschlaege-hinweis', { bubbles: true, detail: 'Kommentar entfernt – ⌘Z holt ihn zurück.' }));
+}
+
+class BandWidget extends WidgetType {
+  constructor(it) { super(); this.from = it.from; this.b = it.block; this.roh = it.comment; }
+  eq(o) { return o.from === this.from && o.roh === this.roh; }
+  toDOM(view) {
+    const { art, nr, text } = this.b;
+    const d = document.createElement('div');
+    d.className = `cm-a-band cm-a-${art}`;
+    d.dataset.afrom = String(this.from);
+    const [icon, name] = BLOCK[art];
+    const i = document.createElement('span'); i.className = 'cm-a-icon'; i.textContent = icon;
+    const body = document.createElement('div'); body.className = 'cm-a-body';
+    const kopf = document.createElement('span'); kopf.className = 'cm-a-art';
+    kopf.textContent = art === 'faden' ? `${name} ${nr}` : name;
+    const t = document.createElement('span');
+    // Faden: Kernaussage (vor dem Gedankenstrich) fett
+    const teile = art === 'faden' ? text.split(/(\s+[–—-]\s+)/) : [text];
+    if (teile.length > 1) { const b = document.createElement('b'); b.textContent = teile[0]; t.append(b, teile.slice(1).join('')); }
+    else t.textContent = text;
+    body.append(kopf, t);
+    body.title = 'Klicken zum Bearbeiten';
+    body.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      view.dispatch({ selection: { anchor: this.from + 3 } });
+      view.focus();
+    });
+    const x = document.createElement('button'); x.className = 'cm-a-x'; x.textContent = '×'; x.title = 'Wegklicken';
+    x.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); entferneZeile(view, this.from); });
+    d.append(i, body, x);
+    d.addEventListener('mouseenter', () => hellBereich(view, this.from, true));
+    d.addEventListener('mouseleave', () => hellBereich(view, this.from, false));
+    return d;
+  }
+  ignoreEvent() { return true; }
+}
+
+/** Oben im Dokument: der rote Faden als Strecke 1 → 2 → ? → 3. */
+class StreckeWidget extends WidgetType {
+  constructor(items) { super(); this.items = items.map((it) => ({ from: it.from, ...it.block })); this.key = JSON.stringify(this.items); }
+  eq(o) { return o.key === this.key; }
+  toDOM(view) {
+    const d = document.createElement('div');
+    d.className = 'cm-a-strecke';
+    const pfeil = () => d.append(Object.assign(document.createElement('span'), { className: 'cm-a-pf', textContent: '→' }));
+    this.items.forEach((it, n) => {
+      if (n) pfeil();
+      if (it.art === 'luecke') {
+        const q = document.createElement('span'); q.className = 'cm-a-frage'; q.textContent = '?';
+        q.title = `Hier fehlte mir die Brücke: ${it.text}`;
+        q.addEventListener('mousedown', (e) => { e.preventDefault(); springe(view, it.from); });
+        d.append(q);
+      } else {
+        const b = document.createElement('button');
+        const z = document.createElement('b'); z.textContent = String(it.nr);
+        b.append(z, it.kurz);
+        b.title = it.text;
+        b.addEventListener('mousedown', (e) => { e.preventDefault(); springe(view, it.from); });
+        b.addEventListener('mouseenter', () => hellBereich(view, it.from, true));
+        b.addEventListener('mouseleave', () => hellBereich(view, it.from, false));
+        d.append(b);
+      }
+    });
+    return d;
+  }
+  ignoreEvent() { return true; }
+}
+
+function springe(view, from) {
+  view.dispatch({ effects: EditorView.scrollIntoView(from, { y: 'center' }) });
+  requestAnimationFrame(() => {
+    hellBereich(view, from, true);
+    setTimeout(() => hellBereich(view, from, false), 1200);
+  });
+}
 
 /* ---------- Anzeige im Text ---------- */
 
@@ -69,7 +198,7 @@ class PunktWidget extends WidgetType {
 
 function baue(state) {
   const v = state.field(vState);
-  const items = state.field(kritik);
+  const items = feld(state, kritik);
   const sel = state.selection.ranges;
   // Cursor im Vorschlag (und Editor fokussiert): Quelltext zeigen, damit man ihn direkt bearbeiten kann
   const touches = (a, b) => v.fokus && sel.some((r) => r.from <= b && r.to >= a);
@@ -82,6 +211,27 @@ function baue(state) {
     if (b > a) out.push(Decoration.mark({ class: cls, attributes: { 'data-vfrom': String(from) } }).range(a, b));
   };
   const vorschau = v.ansicht === 'vorschlag';
+
+  // Abschnitts-Kommentare als Band; Klammer links an den Zeilen, für die sie gelten
+  const bloecke = state.field(geparst).bloecke;
+  const doc = state.doc;
+  for (const it of bloecke) {
+    const l = doc.lineAt(it.from);
+    if (touches(l.from, l.to)) {
+      for (const p of it.parts) mark(p.from, p.to, 'cm-crit-src cm-crit-src-comment', it.from);
+      continue;
+    }
+    out.push(Decoration.replace({ widget: new BandWidget(it), block: true }).range(l.from, l.to));
+    hidden.push([l.from, l.to]);
+    const ber = it.block.bereich && bereich(doc, it, bloecke);
+    if (ber) for (let n = ber[0]; n <= ber[1]; n++) {
+      out.push(Decoration.line({ class: `cm-a-bereich cm-a-bereich-${it.block.art} cm-a-b-${it.from}` }).range(doc.line(n).from));
+    }
+  }
+  const faden = bloecke.filter((it) => it.block.art === 'faden' || it.block.art === 'luecke');
+  if (faden.some((it) => it.block.art === 'faden')) {
+    out.push(Decoration.widget({ widget: new StreckeWidget(faden), block: true, side: -1 }).range(0));
+  }
 
   for (const it of items) {
     if (touches(it.from, it.to)) {
@@ -153,7 +303,7 @@ export const verborgen = (state) => state.field(dekoration).hidden;
 
 function entscheide(view, from, accept) {
   const text = view.state.doc.toString();
-  const it = view.state.field(kritik).find((x) => x.from === from);
+  const it = feld(view.state, kritik).find((x) => x.from === from);
   if (!it) return;
   const ch = resolveChange(text, it, accept);
   const v = view.state.field(vState);
@@ -163,14 +313,14 @@ function entscheide(view, from, accept) {
     userEvent: accept ? 'input.accept' : 'delete.reject',
   });
   if (v.modus === 'pruefen') {
-    if (!view.state.field(kritik).length) beendePruefen(view, true);
+    if (!feld(view.state, kritik).length) beendePruefen(view, true);
     else if (!aktivesItem(view.state)) view.dispatch({ effects: setAktiv.of(0) });   // am Ende: von vorn
   }
 }
 
 /** Vorgeschlagenen Text eines Vorschlags ersetzen (Eingabe in Karte oder Leiste). */
 function setzeNeu(view, from, wert) {
-  const it = view.state.field(kritik).find((x) => x.from === from);
+  const it = feld(view.state, kritik).find((x) => x.from === from);
   const p = it && part(it, 'new');
   if (!p) return;
   // Zeichen, die das Markup beenden würden, nicht zulassen
@@ -179,7 +329,7 @@ function setzeNeu(view, from, wert) {
 }
 
 export function startePruefen(view) {
-  const items = view.state.field(kritik);
+  const items = feld(view.state, kritik);
   if (!items.length) return false;
   const pos = view.state.selection.main.head;
   const start = items.find((it) => it.to > pos) || items[0];
@@ -195,7 +345,7 @@ export function beendePruefen(view, fertig = false) {
 }
 
 export function blaettern(view, richtung) {
-  const items = view.state.field(kritik);
+  const items = feld(view.state, kritik);
   const akt = aktivesItem(view.state);
   if (!items.length) return false;
   let i = akt ? items.findIndex((x) => x.from === akt.from) : -1;
@@ -218,8 +368,11 @@ function autoHoehe(ta) { ta.style.height = 'auto'; ta.style.height = ta.scrollHe
 
 function karteInhalt(view, it, opts) {
   const k = opts.el || el('div', 'v-karte');
-  const fokus = k.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA';
+  // gleicher Vorschlag wie zuvor und Eingabefeld hat den Fokus → nicht neu aufbauen
+  const fokus = k.dataset.from === String(it.from) && k.dataset.typ === it.type &&
+    k.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA';
   k.dataset.from = String(it.from);
+  k.dataset.typ = it.type;
   if (fokus) {
     // gerade am Tippen: nur Kopf/Kommentar auffrischen, Eingabefeld nicht anfassen
     k.querySelector('.v-kopf .v-zeile').textContent = `Zeile ${it.line}`;
@@ -317,7 +470,7 @@ class Karten {
       const c = view.coordsAtPos(from);
       return c ? { top: c.top, bottom: c.bottom, left: c.left } : null;
     };
-    const items = view.state.field(kritik);
+    const items = feld(view.state, kritik);
     const pos = new Map();
     for (const it of items) { const a = anker(it.from); if (a) pos.set(it.from, a); }
     return { box, sb, platz, pos };
@@ -326,7 +479,7 @@ class Karten {
   schreiben({ box, sb, platz, pos }) {
     const view = this.view;
     const v = view.state.field(vState);
-    const items = view.state.field(kritik);
+    const items = feld(view.state, kritik);
     const akt = aktivesItem(view.state);
     const rand = v.modus === 'lesen' && platz >= RAND_MIN && items.length > 0;
     this.layer.classList.toggle('v-rand', rand);
@@ -422,7 +575,7 @@ class Karten {
 
 export function vorschlaege() {
   return [
-    kritik,
+    geparst,
     vState,
     dekoration,
     EditorView.focusChangeEffect.of((_s, fokus) => setFokus.of(fokus)),

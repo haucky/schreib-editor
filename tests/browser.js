@@ -30,6 +30,24 @@ export async function run({ S, save, poll, openFile, renderPanel, fsx }) {
     check('Mehrere Stellen (APA, alphabetisch)', [...dom.querySelectorAll('.cm-beleg-text')].some((x) => x.textContent === '(Daykin et al., 2018, S. 1; Pearce et al., 2015, S. 1)'),
       [...dom.querySelectorAll('.cm-beleg-text')].map((x) => x.textContent).join(' | '));
     check('Karte mit beiden Zitaten', [...dom.querySelectorAll('.cm-beleg-indirekt .cm-card-quote')].length >= 2);
+    // Abschnitts-Kommentare: Band im Text, Klammer an den Zeilen darunter, roter Faden als Strecke
+    const baender = () => [...dom.querySelectorAll('.cm-a-band')];
+    check('Abschnitts-Kommentare als Band', baender().length >= 3 && !dom.textContent.includes('{>>Faden') && dom.querySelector('.cm-a-faden') && dom.querySelector('.cm-a-hinweis'),
+      `${baender().length}`);
+    check('Roter Faden: Strecke mit Lücke', dom.querySelector('.cm-a-strecke')?.textContent.replace(/\s+/g, '').startsWith('1Singen')
+      && dom.querySelector('.cm-a-strecke .cm-a-frage')?.title.includes('Brücke'), dom.querySelector('.cm-a-strecke')?.textContent);
+    const f2 = baender().find((b) => b.textContent.includes('Roter Faden 2'));
+    check('Faden gilt für den Abschnitt darunter', dom.querySelectorAll(`.cm-a-b-${f2?.dataset.afrom}`).length >= 5);
+    check('Abschnitts-Kommentare nicht im Prüfmodus', !document.getElementById('btn-pruefen').textContent.includes('6'),
+      document.getElementById('btn-pruefen').textContent);
+    const vorWeg = ed.value;
+    const nVor = (ed.value.match(/^\{>>/gm) || []).length;
+    baender()[0].querySelector('.cm-a-x').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    await wait(30);
+    check('Band wegklicken löscht die Zeile', !ed.value.includes('{>>Hinweis:') && (ed.value.match(/^\{>>/gm) || []).length === nVor - 1 && !ed.value.includes('\n\n\n'), ed.value.slice(0, 120));
+    ed.set(vorWeg);
+    await wait(30);
+
     // Vorschläge leise: kein Markup, keine Knöpfe im Text – nur eine unterstrichene Stelle
     const anker = () => [...dom.querySelectorAll('.cm-v-anker')].find((x) => x.textContent === 'Langzeitstudie');
     check('Vorschlag leise im Text', anker() && !dom.textContent.includes('{~~') && !dom.querySelector('.cm-crit-new'),
@@ -144,7 +162,8 @@ export async function run({ S, save, poll, openFile, renderPanel, fsx }) {
     check('Abschnitt verschoben', v.indexOf('Wie lief die Singpause') < v.indexOf('Was weiß man'), v.slice(0, 200));
 
     // Querverweis [Fazit](#fazit) springt in die andere Datei, ohne Seitenwechsel
-    ed.jumpTo(0);
+    ed.jumpTo(ed.value.indexOf('[Fazit]'));
+    ed.view.dispatch({ selection: { anchor: 0 } });   // Cursor weg vom Link, damit er gerendert ist
     const link = await until(() => [...document.querySelectorAll('.md-editor .cm-weblink')].find((a) => a.getAttribute('href') === '#fazit'));
     const vorher = location.href;
     link.click();

@@ -18,7 +18,7 @@ export function commentRanges(text) {
 
 /**
  * Alle Vorschläge im Text, sortiert. Jeder Eintrag:
- * { type: 'add'|'del'|'sub'|'comment'|'mark', from, to, oldText, newText, comment, commentFrom, line, parts }
+ * { type: 'add'|'del'|'sub'|'comment'|'mark', from, to, oldText, newText, comment, commentFrom, line, parts, block? }
  * parts: Teilbereiche für die Anzeige, z. B. { kind: 'open'|'old'|'arrow'|'new'|'close'|'comment', from, to }.
  */
 export function findCritic(text) {
@@ -66,8 +66,38 @@ export function findCritic(text) {
     }
     out.push(it);
   }
-  for (const it of out) it.line = text.slice(0, it.from).split('\n').length;
+  for (const it of out) {
+    it.line = text.slice(0, it.from).split('\n').length;
+    if (it.type === 'comment') it.block = blockArt(text, it);
+  }
   return out;
+}
+
+/**
+ * Abschnitts-Kommentar: ein Kommentar {>>…<<} allein in seiner Zeile – nicht an Text gebunden.
+ *   Faden 2: Kernaussage – Erläuterung   roter Faden, gilt für den Abschnitt darunter
+ *   Faden ?: …                           Lücke im roten Faden (fehlende Brücke)
+ *   Abschnitt: …                         Einordnung des Abschnitts darunter
+ *   Hinweis: … / Leser: … / sonst        steht nur an dieser Stelle
+ * Liefert { art, nr, text, kurz, bereich } oder null. bereich = gilt für die Zeilen darunter.
+ */
+function blockArt(text, it) {
+  const ls = text.lastIndexOf('\n', it.from - 1) + 1;
+  let le = text.indexOf('\n', it.to);
+  if (le < 0) le = text.length;
+  if (text.slice(ls, it.from).trim() || text.slice(it.to, le).trim()) return null;
+  const m = /^(Faden\s*(\d+|\?)|Abschnitt|Hinweis|Leser)\s*:\s*/i.exec(it.comment);
+  const kopf = m ? m[1].toLowerCase() : '';
+  const rest = m ? it.comment.slice(m[0].length) : it.comment;
+  const kurz = rest.split(/\s+[–—-]\s+/)[0];
+  if (kopf.startsWith('faden')) {
+    const nr = m[2];
+    return nr === '?' ? { art: 'luecke', nr: '?', text: rest, kurz, bereich: false }
+      : { art: 'faden', nr: Number(nr), text: rest, kurz, bereich: true };
+  }
+  if (kopf === 'abschnitt') return { art: 'abschnitt', text: rest, kurz, bereich: true };
+  if (kopf === 'hinweis') return { art: 'hinweis', text: rest, kurz, bereich: false };
+  return { art: 'leser', text: m ? rest : it.comment, kurz, bereich: false, praefix: !!m };
 }
 
 /** Ersatztext beim Annehmen (accept = true) bzw. Ablehnen. Kommentare/Markierungen: „erledigt“ = Text bleibt. */

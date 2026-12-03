@@ -16,6 +16,9 @@ auf einem lokalen Schreib-Ordner (`CLAUDE.md`, `projekte/<name>/text|notizen`, `
   Tab/⇧Tab blättern, Enter annehmen, Alt+⌫ ablehnen, Esc beenden). Der vorgeschlagene Text ist überall ein
   Eingabefeld – vor dem Annehmen anpassen, ohne den Prüfmodus zu verlassen; der übrige Text bleibt editierbar.
   Alt+Klick setzt den Cursor in den Vorschlag (Quelltext). Bewusst kein „alle annehmen“.
+- **Kommentare ohne Textstelle**: `{>>…<<}` allein in einer Zeile erscheint als Band zwischen den Absätzen
+  (× löscht die Zeile, Klick zeigt den Quelltext). `Faden N:` und `Abschnitt:` gelten für den Abschnitt darunter
+  (Klammer links); `Faden ?:` ist eine Lücke. Der rote Faden erscheint oben als Strecke 1 → 2 → ? → 3.
 - **Belege aus Zotero-Markierungen**: `((KEY))` → „(vgl. Pearce u. a. 2015, S. 1)“, `((K1; K2))` mehrere
   Stellen, `((@KEY))` Autor im Satz, `„((KEY))“` wörtlich – angezeigt wie im PDF; beim Drüberfahren der
   markierte Originaltext und `zotero://open-pdf/…` direkt zur Stelle. Panel „Zitate“ listet alle Markierungen,

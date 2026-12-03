@@ -439,7 +439,7 @@ function renderSidebar() {
 
   const datei = (path, mitWelle, label) => {
     const t = textOf(path);
-    const n = findCritic(t).length;
+    const n = findCritic(t).filter((it) => !it.block).length;
     const w = mitWelle ? dateiWelle(t) : null;
     const aktiv = S.file && S.file.path === path ? ' aktiv' : '';
     return `<button class="datei${aktiv}" data-path="${esc(path)}" title="${esc(path)}">
@@ -502,7 +502,7 @@ function renderSaveState() {
 function renderPanel() {
   for (const t of document.querySelectorAll('.tab')) t.classList.toggle('aktiv', t.dataset.tab === S.tab);
   const text = S.file ? S.editor.value : '';
-  const items = S.file ? findCritic(text) : [];
+  const items = S.file ? findCritic(text).filter((it) => !it.block) : [];
   $('count-vorschlaege').textContent = items.length || '';
   renderVorschlagSteuerung(items.length);
   const body = $('panel-body');
@@ -690,6 +690,7 @@ function wireUi() {
     else if (!S.editor.pruefen(true)) toast('Keine offenen Vorschläge in dieser Datei.');
     renderPanel();
   });
+  $('editor').addEventListener('vorschlaege-hinweis', (e) => toast(e.detail));
   $('editor').addEventListener('vorschlaege-modus', (e) => {
     if (e.detail.fertig) toast('Alle Vorschläge dieser Datei erledigt.');
     renderPanel();

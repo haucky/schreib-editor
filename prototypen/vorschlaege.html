@@ -156,12 +156,70 @@ nav.tabs .reset { margin-left: auto; color: var(--muted); }
 .empfehlung li { margin: .35rem 0; }
 .quellen { font-size: .85rem; color: var(--text-2); margin-top: 2rem; }
 .quellen li { margin: .2rem 0; }
+
+/* ---------- 6 Abschnitts-Kommentare ---------- */
+.a-wrap { display: grid; grid-template-columns: 34px minmax(0, 1fr); }
+.a-rinne { position: relative; }
+.a-klammer { position: absolute; left: 12px; width: 9px; border: 2px solid currentColor; border-right: 0; border-radius: 6px 0 0 6px; opacity: .45; transition: opacity .15s; }
+.a-klammer.hell { opacity: 1; }
+.a-klammer.a-einordnung { left: 3px; }
+.a-klammer .a-nr { position: absolute; left: -12px; top: -2px; font: 700 .7rem/1 system-ui, sans-serif; background: currentColor; border-radius: 999px; width: 18px; height: 18px; display: grid; place-items: center; }
+.a-klammer .a-nr span { color: #fffdf6; }
+.text .a-p { transition: background .15s; border-radius: 4px; margin-left: -.4rem; margin-right: -.4rem; padding: 0 .4rem; }
+.text .a-p.hell { background: rgba(108, 113, 196, .07); }
+.a-k { font: 14px/1.45 system-ui, -apple-system, sans-serif; margin: .2rem 0 .9rem; border-radius: 8px; padding: .45rem .6rem .45rem .7rem;
+  display: flex; gap: .55rem; align-items: flex-start; border-left: 3px solid currentColor; background: rgba(108, 113, 196, .06); animation: rein .35s ease-out; }
+@keyframes rein { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.a-k .a-icon { flex: none; font-size: .95rem; line-height: 1.4; }
+.a-k .a-body { flex: 1; color: var(--text-2); }
+.a-k .a-art { font-size: .68rem; text-transform: uppercase; letter-spacing: .06em; opacity: .8; display: block; margin-bottom: .05rem; }
+.a-k .a-x { flex: none; border: 0; background: transparent; color: var(--muted); font-size: 1.05rem; line-height: 1; cursor: pointer; padding: 0 .15rem; border-radius: 4px; }
+.a-k .a-x:hover { background: var(--surface); color: var(--strong); }
+.a-k.zu { display: inline-flex; padding: .1rem .5rem; margin: 0 0 .5rem; cursor: pointer; background: transparent; }
+.a-k.zu .a-body { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 30rem; }
+.a-k.zu .a-art { display: inline; margin-right: .4rem; }
+.a-hinweis { color: var(--cyan); background: rgba(42, 161, 152, .07); }
+.a-einordnung { color: var(--violet); }
+.a-faden { color: var(--yellow); background: rgba(181, 137, 0, .07); }
+.a-faden .a-body b { color: var(--strong); font-weight: 600; }
+.a-strecke { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin: 0 0 1.2rem; font: 13px/1.35 system-ui, sans-serif; animation: rein .35s ease-out; }
+.a-strecke button { border: 1px solid rgba(181, 137, 0, .45); background: rgba(181, 137, 0, .07); color: var(--strong); border-radius: 8px; padding: .25rem .5rem; cursor: pointer; font: inherit; text-align: left; max-width: 13rem; }
+.a-strecke button b { color: var(--yellow); margin-right: .25rem; }
+.a-strecke .pf { color: var(--muted); }
+.a-strecke .frage { color: var(--red); font-weight: 700; cursor: help; padding: 0 .2rem; }
+.a-leser { color: var(--violet); }
+.a-chat { background: var(--surface); border-radius: 10px; padding: .6rem .8rem; margin: 0 0 1rem; font-size: .9rem; display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.a-chat code { background: var(--bg); padding: .1rem .35rem; border-radius: 4px; }
+.a-quelle { margin-top: 1.2rem; }
+.a-quelle pre { background: var(--surface); border-radius: 10px; padding: .8rem 1rem; font: 12.5px/1.55 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre-wrap; color: var(--text-2); max-height: 22rem; overflow: auto; }
+.a-quelle pre .k { color: var(--violet); }
+.a-toast { position: fixed; bottom: 1.2rem; left: 50%; transform: translateX(-50%); background: var(--strong); color: var(--bg); border-radius: 8px; padding: .45rem .8rem; font-size: .88rem; display: flex; gap: .7rem; align-items: center; z-index: 50; }
+.a-toast button { background: transparent; border: 1px solid rgba(253,246,227,.4); color: var(--bg); border-radius: 6px; padding: .15rem .5rem; cursor: pointer; font: inherit; }
+
+.a-var { display: flex; gap: .3rem; margin-bottom: .9rem; flex-wrap: wrap; }
+.a-var button { border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: .4rem .7rem; cursor: pointer; font: inherit; font-size: .88rem; color: var(--text-2); text-align: left; }
+.a-var button small { display: block; color: var(--muted); font-size: .76rem; }
+.a-var button[aria-pressed="true"] { border-color: var(--strong); color: var(--strong); background: #fffdf6; }
+.a-v { text-decoration: underline dotted rgba(181, 137, 0, .8) 2px; text-underline-offset: 4px; cursor: help; }
+/* Variante B: Randnotizen links */
+.a-wrap.rand { grid-template-columns: 230px 26px minmax(0, 1fr); }
+.a-notizen { position: relative; }
+.a-notizen .a-k { position: absolute; left: 0; right: 4px; margin: 0; font-size: 13px; cursor: pointer; }
+.a-notizen .a-k:not(.auf) .a-body > span:last-child { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.a-notizen .a-k.auf { z-index: 2; box-shadow: var(--shadow); background: #fffdf6; }
+.a-marker { height: 0; }
+/* Variante C: schmale Zeilen */
+.a-k.zeile { display: flex; padding: .15rem .5rem; margin: 0 0 .55rem; background: transparent; border-left-width: 2px; border-radius: 0; cursor: pointer; }
+.a-k.zeile .a-body { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.a-k.zeile .a-art { display: inline; margin-right: .45rem; }
+.a-k.zeile:hover { background: rgba(108, 113, 196, .06); }
 </style>
 </head>
 <body>
 <main>
 <h1>Wie sollen Vorschläge aussehen?</h1>
-<p class="lead">Fünf Prototypen für dieselben zwei Absätze mit vier Vorschlägen und zwei Kommentaren.
+<p class="lead">Fünf Prototypen für dieselben zwei Absätze mit vier Vorschlägen und zwei Kommentaren – und ein sechster
+für Kommentare, die ganze Abschnitte einordnen (längerer Beispieltext).
 Alle sind klickbar: Vorschläge annehmen, ablehnen, durchgehen. Der Text ist ein ausgedachtes Beispiel.
 Ziel: <strong>lesen können, ohne zu stolpern</strong>, und trotzdem jeden Vorschlag schnell entscheiden.</p>
 
@@ -294,6 +352,10 @@ const PROTOS = [
     plus: ['Lesefluss fast ungestört', 'Alles zu einem Absatz an einer Stelle', 'Funktioniert auch auf schmalen Fenstern'],
     minus: ['Augen springen zwischen Nummer und Liste', 'Lange Absätze → weiter Weg'],
     render: renderAbsatz },
+  { id: 'abschnitt', name: '6 · Abschnitts-Kommentare', titel: 'Zusätzlich zu den Vorschlägen: Kommentare, die nicht an ein Wort gebunden sind',
+    plus: ['Faden und „Zum Abschnitt“ gelten für alles darunter bis zur nächsten Überschrift – die Klammer links zeigt, wie weit', 'Hinweis und Leser stehen nur an ihrer Stelle, ohne Klammer', 'Roter Faden: Kernaussage je Abschnitt, oben als Strecke; rotes ? = fehlende Brücke (Maus drüber)', 'Mit × weg, „Rückgängig“ holt ihn zurück; Korrekturvorschläge bleiben wie im Editor'],
+    minus: ['Mehr Text zwischen deinen Absätzen, solange sie offen sind'],
+    render: renderAbschnitt },
 ];
 
 function rahmen(p) {
@@ -569,6 +631,207 @@ function renderAbsatz() {
   document.getElementById('leiste-' + p).replaceChildren(el('span', 'zaehler', `${offen(p).length} offen · Nummer anklicken hebt die Stelle hervor`));
 }
 
+// ---------- 6 Abschnitts-Kommentare
+// Blöcke: Überschrift, Absatz oder Kommentar ohne Anker. Ein Kommentar gilt für alles darunter –
+// bis zur nächsten Überschrift oder zum nächsten Kommentar derselben Art. Hinweise gelten für die Datei.
+const AB_TEXT = [
+  { t: 'h', text: '2 Hintergrund und Durchführung' },
+  { t: 'k', id: 'h1', art: 'hinweis', text: 'Allgemein: Das Kapitel hat zwei Hälften – Forschung (2.1) und deine Singpause (2.2). Beide sind für sich klar. Leitfaden S. 6 empfiehlt, im Hauptteil auf den Forschungsstand zurückzukommen; in 2.2 passiert das bisher nur einmal (letzter Absatz).' },
+  { t: 'h', text: '2.1 Was die Forschung sagt' },
+  { t: 'k', id: 'f1', art: 'faden', nr: 1, kurz: 'Singen in Gruppen tut gut', text: '<b>Singen in Gruppen tut gut</b> – das ist gut untersucht, aber eher allgemein.' },
+  { t: 'p', text: 'Ein systematisches Review zeigt, dass vor allem regelmäßiges Gruppensingen untersucht wurde (Daykin et al., 2018, S. 1). Die Studien berichten überwiegend von positiven Effekten auf das Wohlbefinden, unterscheiden sich aber stark in Dauer, Gruppe und Messung.' },
+  { t: 'k', id: 'f2', art: 'faden', nr: 2, kurz: 'Singen verbindet schneller', text: '<b>Singen schafft Verbundenheit nicht stärker, aber schneller</b> als andere Gruppenaktivitäten.' },
+  { t: 'p', text: 'Für die soziale Seite ist eine §§ mit Kursen der Erwachsenenbildung aufschlussreich. Pearce et al. (2015, S. 1) verglichen Singkurse mit Kreativkursen: Am Ende fühlten sich beide Gruppen gleich verbunden, doch die Singenden erreichten diese Verbundenheit deutlich schneller.' },
+  { t: 'h', text: '2.2 Die Singpause' },
+  { t: 'k', id: 'e1', art: 'einordnung', text: 'Hier springst du von der Forschung in deine Durchführung. Mir fehlte vorher ein Satz, was davon für eine 20-Minuten-Pause noch offen ist – dann wüsste ich, worauf ich beim Lesen achten soll (Übergänge, Leitfaden S. 9–10).' },
+  { t: 'k', id: 'f3', art: 'faden', nr: 3, kurz: 'So lief die Singpause', text: '<b>Ablauf und Rahmen</b> – wer, wann, wie lange, welche Lieder.' },
+  { t: 'p', text: 'Die Singpause fand über acht Wochen jeden Mittwoch in der Mittagspause statt, jeweils 20 Minuten. Teilgenommen haben sechs bis zehn Mitarbeitende. Wir haben mit einfachen Kanons und Rufliedern begonnen, später kamen mehrstimmige Stücke dazu.' },
+  { t: 'k', id: 'f4', art: 'faden', nr: 4, kurz: 'Die Gruppe wurde lockerer', text: '<b>Mit der Zeit wurde die Gruppe lauter und lockerer</b> – das passt zu 2, ist aber deine Beobachtung, keine Messung.' },
+  { t: 'p', text: 'In der Durchführung zeigte sich, dass die Teilnehmenden anfangs eher zurückhaltend sangen, obwohl sie neugierig waren. Nach einigen Wochen sangen sie deutlich lauter mit.' },
+  { t: 'k', id: 'l1', art: 'leser', text: 'Woran hast du „lauter“ festgemacht – eigene Notizen, Aufnahmen? Das würde ich gern wissen, bevor ich es glaube.' },
+  { t: 'p', text: 'Das erinnert an den Befund von Pearce et al. (2015, S. 1). Ob es an der Gewöhnung an die Gruppe oder an den Liedern lag, lässt sich aus meinen Beobachtungen nicht sagen.' },
+];
+const AB = { weg: new Set(), faden: false, zu: false, offen: new Set(), hell: null, letzt: null };
+const AB_ART = { hinweis: ['💡', 'Hinweis'], einordnung: ['💬', 'Zum Abschnitt'], leser: ['💬', 'Leser'], faden: ['🧵', 'Roter Faden'] };
+const sichtbar = (b) => b.t !== 'k' || (!AB.weg.has(b.id) && (b.art !== 'faden' || AB.faden));
+
+/** Indizes der Absätze, für die ein Kommentar gilt */
+function geltung(i) {
+  const k = AB_TEXT[i];
+  const res = [];
+  for (let j = i + 1; j < AB_TEXT.length; j++) {
+    const b = AB_TEXT[j];
+    if (k.art === 'hinweis' || k.art === 'leser') return res;   // steht nur an dieser Stelle
+    if (b.t === 'h' || (b.t === 'k' && b.art === k.art)) break;
+    if (b.t === 'p') res.push(j);
+  }
+  return res;
+}
+
+function wegklicken(id) {
+  AB.weg.add(id); AB.letzt = id; renderAbschnitt();
+  document.querySelector('.a-toast')?.remove();
+  const t = el('div', 'a-toast', 'Kommentar entfernt');
+  const u = el('button', '', 'Rückgängig');
+  u.onclick = () => { AB.weg.delete(id); t.remove(); renderAbschnitt(); };
+  t.append(u); document.body.append(t);
+  setTimeout(() => t.remove(), 4000);
+}
+
+const AB_VAR = {
+  band: ['A · Band im Text', 'Kommentar steht zwischen den Absätzen'],
+  rand: ['B · Randnotiz links', 'Text bleibt ungestört; links Abschnitte, rechts Stellen'],
+  zeile: ['C · Schmale Zeile', 'eine Zeile über dem Abschnitt, Klick klappt auf'],
+};
+AB.var = 'band';   // gewählt: Band im Text (B Randnotiz, C schmale Zeile verworfen)
+
+function kommentarKarte(b, modus) {
+  const k = el('div', `a-k a-${b.art}${modus === 'zeile' ? ' zeile' : ''}`);
+  k.dataset.kid = b.id;
+  const [icon, name] = AB_ART[b.art];
+  const body = el('div', 'a-body');
+  body.append(el('span', 'a-art', b.art === 'faden' ? `${name} ${b.nr}` : name));
+  const txt = el('span'); txt.innerHTML = b.text; body.append(txt);
+  const x = el('button', 'a-x', '×'); x.title = 'Wegklicken';
+  x.onclick = (e) => { e.stopPropagation(); wegklicken(b.id); };
+  k.append(el('span', 'a-icon', icon), body, x);
+  if (modus === 'zeile') k.onclick = () => { AB.offen.add(b.id); renderAbschnitt(); };
+  k.onmouseenter = () => hellAbschnitt(b.id); k.onmouseleave = () => hellAbschnitt(null);
+  return k;
+}
+
+function absatz(b, i) {
+  const e = el('p', 'a-p');
+  const [vor, nach] = b.text.split('§§');
+  e.append(vor);
+  if (nach != null) {
+    const v = el('span', 'a-v', 'Langzeitstudie');
+    v.title = 'Korrekturvorschlag (wie bisher im Editor): Langzeitstudie → Längsschnittstudie';
+    e.append(v, nach);
+  }
+  e.dataset.i = i;
+  return e;
+}
+
+function renderAbschnitt() {
+  const p = 'abschnitt';
+  const blatt = document.getElementById('blatt-' + p); blatt.replaceChildren();
+
+
+  const chat = el('div', 'a-chat');
+  chat.append(el('span', '', 'Im Chat:'), el('code', '', '„Zeig mir den roten Faden von 02-hauptteil.md“'));
+  const fb = el('button', 'btn', AB.faden ? 'Roter Faden entfernen' : 'Abschicken');
+  fb.onclick = () => { AB.faden = !AB.faden; renderAbschnitt(); };
+  chat.append(fb);
+  blatt.append(chat);
+
+  const rand = AB.var === 'rand';
+  const wrap = el('div', 'a-wrap' + (rand ? ' rand' : ''));
+  const notizen = el('div', 'a-notizen');
+  const rinne = el('div', 'a-rinne');
+  const t = el('div', 'text');
+  const knoten = new Map();
+
+  if (AB.faden) {
+    const st = el('div', 'a-strecke');
+    const fs = AB_TEXT.filter((b) => b.art === 'faden' && !AB.weg.has(b.id));
+    fs.forEach((b, n) => {
+      if (n && b.nr === 3) {
+        st.append(el('span', 'pf', '→'));
+        const q = el('span', 'frage', '?'); q.title = 'Hier fehlte mir die Brücke von 2 zu 3';
+        st.append(q);
+      }
+      if (n) st.append(el('span', 'pf', '→'));
+      const btn = el('button');
+      btn.append(el('b', '', String(b.nr)), b.kurz);
+      btn.title = 'Zum Abschnitt springen';
+      btn.onclick = () => document.querySelector(`#blatt-abschnitt [data-kid="${b.id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      btn.onmouseenter = () => hellAbschnitt(b.id); btn.onmouseleave = () => hellAbschnitt(null);
+      st.append(btn);
+    });
+    t.append(st);
+  }
+
+  const karten = [];
+  AB_TEXT.forEach((b, i) => {
+    if (!sichtbar(b)) return;
+    if (b.t === 'h') { const h = el('h4', '', b.text); t.append(h); knoten.set(i, h); return; }
+    if (b.t === 'p') { const e = absatz(b, i); t.append(e); knoten.set(i, e); return; }
+    if (rand) {
+      const m = el('div', 'a-marker'); m.dataset.kid = b.id; t.append(m); knoten.set(i, m);
+      karten.push([b, m]);
+      return;
+    }
+    const k = kommentarKarte(b, AB.var === 'zeile' && !AB.offen.has(b.id) ? 'zeile' : 'band');
+    t.append(k); knoten.set(i, k);
+  });
+  wrap.append(...(rand ? [notizen, rinne, t] : [rinne, t]));
+  blatt.append(wrap);
+
+  // Variante B: Notizen links auf Höhe ihres Abschnitts, ohne Überlappung
+  const wr = wrap.getBoundingClientRect();
+  if (rand) {
+    let unten = 0;
+    for (const [b, m] of karten) {
+      const k = kommentarKarte(b, 'band');
+      if (AB.offen.has(b.id)) k.classList.add('auf');
+      k.onclick = () => { AB.offen.has(b.id) ? AB.offen.delete(b.id) : AB.offen.add(b.id); renderAbschnitt(); };
+      k.title = 'Klick: ganz lesen';
+      notizen.append(k);
+      const top = Math.max(m.getBoundingClientRect().top - wr.top, unten);
+      k.style.top = top + 'px';
+      // aufgeklappte Notiz darf über die nächsten ragen, schiebt sie nicht weg
+      if (AB.offen.has(b.id)) k.classList.remove('auf'), (unten = top + k.offsetHeight + 8), k.classList.add('auf');
+      else unten = top + k.offsetHeight + 8;
+    }
+    notizen.style.minHeight = unten + 'px';
+  }
+
+  // Klammern: vom Kommentar bis zum letzten Absatz, für den er gilt
+  AB_TEXT.forEach((b, i) => {
+    if (b.t !== 'k' || !sichtbar(b) || b.art === 'hinweis') return;
+    const ziel = geltung(i).map((j) => knoten.get(j)).filter(Boolean);
+    if (!ziel.length) return;
+    const a = knoten.get(i).getBoundingClientRect(), z = ziel[ziel.length - 1].getBoundingClientRect();
+    const kl = el('div', `a-klammer a-${b.art}`);
+    kl.style.background = 'transparent';
+    kl.dataset.kid = b.id;
+    kl.style.top = (a.top - wr.top + 4) + 'px';
+    kl.style.height = (z.bottom - a.top - 8) + 'px';
+    if (b.art === 'faden') { const n = el('div', 'a-nr'); n.append(el('span', '', String(b.nr))); kl.append(n); }
+    kl.onmouseenter = () => hellAbschnitt(b.id); kl.onmouseleave = () => hellAbschnitt(null);
+    rinne.append(kl);
+  });
+
+  const leiste = document.getElementById('leiste-' + p);
+  const reset = el('button', '', '↺ Weggeklickte zurück');
+  reset.onclick = () => { AB.weg.clear(); renderAbschnitt(); };
+  const n = AB_TEXT.filter((b) => b.t === 'k' && sichtbar(b)).length;
+  leiste.replaceChildren(el('span', 'zaehler', `${n} Abschnitts-Kommentare · 1 Vorschlag`), reset);
+
+  const q = el('div', 'a-quelle');
+  q.append(el('h3', '', 'So steht es in der Datei'));
+  const pre = el('pre');
+  const PRE = { hinweis: 'Hinweis', einordnung: 'Abschnitt', leser: 'Leser', faden: 'Faden' };
+  for (const b of AB_TEXT) {
+    if (!sichtbar(b)) continue;
+    if (b.t === 'h') pre.append(el('span', '', '#'.repeat(b.text.match(/^\d+(\.\d+)*/)[0].split('.').length) + ' ' + b.text.replace(/^[\d.]+\s*/, '')));
+    else if (b.t === 'p') pre.append(el('span', '', b.text.replace('§§', '{~~Langzeitstudie~>Längsschnittstudie~~}').slice(0, 90) + ' …'));
+    else pre.append(el('span', 'k', `{>>${PRE[b.art]}${b.nr ? ' ' + b.nr : ''}: ${b.text.replace(/<\/?b>/g, '').replace(/^Leser: /, '')}<<}`));
+    pre.append('\n\n');
+  }
+  q.append(pre, el('p', 'quelle', 'Neu ist nur: Ein Kommentar allein in einer Zeile ist nicht an Text gebunden. „Faden N:“ und „Abschnitt:“ gelten bis zur nächsten Überschrift bzw. zum nächsten Kommentar derselben Art; „Hinweis:“ und „Leser:“ stehen nur an ihrer Stelle; „Faden ?:“ markiert eine Lücke. Beim Bauen fällt er weg, × im Editor löscht die Zeile. Vorschläge {~~…~>…~~} und Kommentare an einer Stelle {==…==}{>>…<<} bleiben unverändert.'));
+  blatt.append(q);
+}
+
+function hellAbschnitt(id) {
+  for (const e of document.querySelectorAll('#blatt-abschnitt .hell')) e.classList.remove('hell');
+  if (!id) return;
+  const i = AB_TEXT.findIndex((b) => b.id === id);
+  for (const j of geltung(i)) document.querySelector(`#blatt-abschnitt [data-i="${j}"]`)?.classList.add('hell');
+  document.querySelector(`#blatt-abschnitt .a-klammer[data-kid="${id}"]`)?.classList.add('hell');
+}
+
 // ------------------------------------------------------------------ Gerüst
 let aktiverTab = location.hash.slice(1) || 'leise';
 const tabs = document.getElementById('tabs');
@@ -581,7 +844,7 @@ for (const p of PROTOS) {
   tabs.append(b);
 }
 const reset = el('button', 'reset', '↺ alles zurücksetzen');
-reset.onclick = () => { for (const k in Z) delete Z[k]; zuletzt = null; P.an = false; L.offen = null; render(aktiverTab); };
+reset.onclick = () => { for (const k in Z) delete Z[k]; zuletzt = null; P.an = false; L.offen = null; AB.weg.clear(); AB.faden = false; AB.offen.clear(); render(aktiverTab); };
 tabs.append(reset);
 
 function render(id) { zuletzt = zuletzt && zuletzt.p === id ? zuletzt : null; PROTOS.find((p) => p.id === id).render(); zuletzt = null; }
@@ -593,7 +856,7 @@ function zeige(id) {
   for (const s of protos.children) s.classList.toggle('aktiv', s.id === 'p-' + id);
   render(id);
 }
-window.addEventListener('resize', () => { if (aktiverTab === 'rand' || aktiverTab === 'leise') render(aktiverTab); });
+window.addEventListener('resize', () => { if (['rand', 'leise', 'abschnitt'].includes(aktiverTab)) render(aktiverTab); });
 zeige(aktiverTab);
 </script>
 </body>
