@@ -6,6 +6,7 @@ import { fsx, memRoot } from './fs.js';
 import { DEMO_FILES } from './demo.js';
 import { createEditor } from './editor.js';
 import { findCritic, ARTEN } from './critic.js';
+import { links } from './links.js';
 import {
   WELLEN, parseYamlFlat, projektWelle, dateiWelle, welleChange, umfangWoerter, woerter, codesIn, bibKeys,
   outline, canMove, moveSection, tageBis, findeAnker, STANDARD_PRAEFIX, wert,
@@ -137,6 +138,19 @@ async function start() {
     zitierweise: () => wert(S.p, 'zitierweise', 'autorjahr'),
     openAnchor,
   });
+  S.links ??= links({
+    view: () => S.editor.view,
+    dateien: () => (S.p ? S.p.text.map((path) => ({ path, text: textOf(path) })) : []),
+    aktuell: () => S.file?.path,
+    titel: (path) => fileTitle(path, textOf(path)),
+    toast,
+    zwischenablage: (t) => { S.zwischenablage = t; },
+    async schreibeDatei(path, text) {
+      S.p.mt[path] = await fsx.write(path, text);
+      S.p.inhalte.set(path, text);
+    },
+  });
+  $('editor').addEventListener('contextmenu', (e) => S.links.kontext(e));
   try {
     await loadProjektListe();
   } catch (e) { handleFsError(e); return; }
@@ -540,6 +554,12 @@ function renderGliederung(body, text) {
   for (const node of body.querySelectorAll('.gl-item')) {
     const i = Number(node.dataset.i);
     node.addEventListener('click', () => S.editor.jumpTo(outline(S.editor.value)[i]?.from ?? 0));
+    node.addEventListener('contextmenu', (e) => {
+      if (e.shiftKey) return;
+      e.preventDefault();
+      const h = S.links.ueberschriften().filter((x) => x.path === S.file.path)[i];
+      if (h) S.links.linkKopieren(h);
+    });
     node.addEventListener('dragstart', (e) => { src = i; node.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); });
     node.addEventListener('dragend', () => { src = null; node.classList.remove('dragging'); clearDrop(); });
     node.addEventListener('dragover', (e) => {

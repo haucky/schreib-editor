@@ -232,3 +232,39 @@ export function tageBis(datum, heute = new Date()) {
   const h = new Date(heute.getFullYear(), heute.getMonth(), heute.getDate());
   return Math.round((ziel - h) / 86400000);
 }
+
+/* ---------- Links auf Fragen (Kontextmenü) ---------- */
+
+/** Fragetext ohne „Frage:“ – so erscheint er als Linktext. */
+export const frageText = (title) => title.replace(/^Frage\s*:\s*/i, '').trim();
+
+/** Hat die Überschriftenzeile schon einen festen Anker {#…}? */
+export const festerAnker = (zeile) => (/\{#([^}\s]+)[^}]*\}\s*$/.exec(zeile) || [])[1] || null;
+
+/** Neuer, im Projekt eindeutiger Anker aus dem Fragetext: höchstens fünf Wörter, ohne Füllwörter. */
+const FUELL = new Set(['der', 'die', 'das', 'den', 'dem', 'des', 'ein', 'eine', 'einer', 'eines', 'einem', 'und', 'oder',
+  'man', 'wie', 'was', 'wer', 'wo', 'warum', 'welche', 'welcher', 'welches', 'ist', 'sind', 'wird', 'werden', 'kann',
+  'über', 'mit', 'von', 'zu', 'zur', 'zum', 'für', 'als', 'auf', 'im', 'in', 'an', 'am', 'bei', 'sich', 'es', 'ab', 'lief', 'weiß']);
+export function neuerAnker(title, vorhanden, frage = true) {
+  const woerter = frageText(title).toLowerCase().replace(/[?!.,:;„“"'()]/g, ' ').split(/\s+/).filter(Boolean);
+  const kern = woerter.filter((w) => !FUELL.has(w));
+  const basis = (kern.length ? kern : woerter).slice(0, 5).join(' ');
+  let id = (frage ? 'frage-' : 'abschnitt-') + (basis.replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'x');
+  const set = new Set(vorhanden);
+  if (set.has(id)) { let n = 2; while (set.has(`${id}-${n}`)) n++; id = `${id}-${n}`; }
+  return id;
+}
+
+/** Markdown-Link auf eine Frage; mit Auswahl wird die Auswahl zum Linktext. */
+export function linkAuf(title, id, auswahl = '') {
+  const text = (auswahl || frageText(title)).replace(/[[\]]/g, '');
+  return `[${text}](#${id})`;
+}
+
+/** Passt die Suche? Alle Wörter müssen vorkommen (ohne Groß/klein, ä = ae …). */
+export function passt(suche, ...texte) {
+  const norm = (s) => s.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
+  const h = norm(texte.join(' '));
+  return norm(suche).split(/\s+/).filter(Boolean).every((w) => h.includes(w));
+}

@@ -62,4 +62,15 @@ assert.equal(P.findeAnker('x\n# Hintergrund {#sec:hintergrund}\n', 'sec:hintergr
 assert.deepEqual([...P.bibKeys('@article{a1,\n x\n}\n@book{b2,\n}')], ['a1', 'b2']);
 assert.equal(P.parseYamlFlat('titel: "A \\"B\\""\nabgabe: ""\n# x: y\n').titel, 'A "B"');
 assert.equal(P.tageBis('2026-12-11', new Date(2026, 11, 1)), 10);
+// Links auf Fragen
+assert.equal(P.neuerAnker('Frage: Was weiß man über Singen und Wohlbefinden?', []), 'frage-singen-wohlbefinden');
+assert.equal(P.neuerAnker('Frage: Wie lief die Singpause ab?', ['frage-singpause']), 'frage-singpause-2');
+assert.equal(P.neuerAnker('Ergebnisse', [], false), 'abschnitt-ergebnisse');
+assert.equal(P.linkAuf('Frage: Wie lief die Singpause ab?', 'frage-singpause'), '[Wie lief die Singpause ab?](#frage-singpause)');
+assert.equal(P.linkAuf('Frage: X?', 'a', 'diese [Pause]'), '[diese Pause](#a)');
+assert.equal(P.festerAnker('## Frage: X? {#frage-x}'), 'frage-x');
+assert.equal(P.festerAnker('## Frage: X?'), null);
+assert.ok(P.passt('singpa ab', 'Frage: Wie lief die Singpause ab?'));
+assert.ok(P.passt('ueber', 'Was weiß man über Singen?'));
+assert.ok(!P.passt('fazit', 'Was weiß man?'));
 console.log('alle Tests ok');
