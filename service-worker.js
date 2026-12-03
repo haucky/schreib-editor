@@ -1,7 +1,7 @@
 'use strict';
 // Offline-Fähigkeit wie in „picker“: App-Shell vorab laden, dann stale-while-revalidate.
 // Version erhöhen, wenn sich die App-Shell ändert.
-const CACHE = 'schreiben-v6';
+const CACHE = 'schreiben-v5';
 const SHELL = [
   './',
   './index.html',
@@ -10,7 +10,6 @@ const SHELL = [
   './editor.js',
   './critic.js',
   './vorschlaege.js',
-  './links.js',
   './projekt.js',
   './fs.js',
   './demo.js',

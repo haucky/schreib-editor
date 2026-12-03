@@ -14,7 +14,7 @@ async function until(fn, ms = 2000) {
 
 export async function run({ S, save, poll, openFile, renderPanel, fsx }) {
   const results = [];
-  const check = (name, ok, info = '') => { results.push({ name, ok: !!ok, info: ok ? '' : String(info).slice(0, 300) }); document.title = 'SELFTEST LÄUFT nach: ' + name; };
+  const check = (name, ok, info = '') => results.push({ name, ok: !!ok, info: ok ? '' : String(info).slice(0, 300) });
   const dir = S.p.dir;
   const path = `${dir}/text/02-hauptteil.md`;
   try {
@@ -46,49 +46,6 @@ export async function run({ S, save, poll, openFile, renderPanel, fsx }) {
     await wait(30);
     check('Band wegklicken löscht die Zeile', !ed.value.includes('{>>Hinweis:') && (ed.value.match(/^\{>>/gm) || []).length === nVor - 1 && !ed.value.includes('\n\n\n'), ed.value.slice(0, 120));
     ed.set(vorWeg);
-    await wait(30);
-
-    // Fragen verlinken: Rechtsklick auf eine Frage kopiert den Link, Rechtsklick im Text fügt einen ein
-    const rechts = (node) => {
-      const r = node.getBoundingClientRect();
-      node.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + r.height / 2 }));
-    };
-    const vorLinks = ed.value;
-    ed.jumpTo(ed.value.indexOf('Mehr dazu in'));
-    const frageZeile = await until(() => [...dom.querySelectorAll('.cm-frage')].find((x) => x.textContent.includes('Wie lief die Singpause')));
-    rechts(frageZeile);
-    const m1 = await until(() => document.querySelector('.ctx-menue'));
-    check('Kontextmenü auf Frage', m1?.textContent.includes('Link zu dieser Frage kopieren'), m1?.textContent);
-    m1.querySelector('.ctx-eintrag').click();
-    await until(() => S.zwischenablage);
-    check('Link kopiert, Frage bekommt festen Anker', S.zwischenablage === '[Wie lief die Singpause ab?](#frage-singpause)'
-      && ed.value.includes('## Frage: Wie lief die Singpause ab? {#frage-singpause}'), `${S.zwischenablage} | ${ed.value.slice(-200)}`);
-    const absatz = await until(() => [...dom.querySelectorAll('.cm-line')].find((x) => x.textContent.startsWith('Mehr dazu in')));
-    rechts(absatz);
-    const m2 = await until(() => document.querySelector('.ctx-menue'));
-    check('Kontextmenü im Text', m2?.textContent.includes('Link zu einer Frage einfügen'), m2?.textContent);
-    m2.querySelector('.ctx-eintrag').click();
-    const ein = await until(() => document.querySelector('.ctx-suche input'));
-    ein.value = 'wohlbef';
-    ein.dispatchEvent(new Event('input'));
-    check('Suche findet Frage', document.querySelector('.ctx-treffer.aktiv')?.textContent.includes('Was weiß man über Singen'),
-      document.querySelector('.ctx-liste')?.textContent);
-    ein.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    await until(() => ed.value.includes('](#frage-singen-wohlbefinden)'));
-    check('Link eingefügt', ed.value.includes('[Was weiß man über Singen und Wohlbefinden?](#frage-singen-wohlbefinden)')
-      && ed.value.includes('Wohlbefinden? {#frage-singen-wohlbefinden}'), ed.value.slice(0, 400));
-    // Überschrift in einem anderen Kapitel, auf deren automatischen Anker schon [Fazit](#fazit) zeigt
-    rechts(absatz);
-    (await until(() => document.querySelector('.ctx-menue'))).querySelector('.ctx-eintrag').click();
-    const ein2 = await until(() => document.querySelector('.ctx-suche input'));
-    ein2.value = 'fazit';
-    ein2.dispatchEvent(new Event('input'));
-    ein2.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    const fazitPfad = S.p.text.find((x) => x.endsWith('03-fazit.md'));
-    await until(() => (S.p.inhalte.get(fazitPfad) || '').includes('{#fazit}'));
-    check('Anker im anderen Kapitel, bestehender Link bleibt gültig', (await fsx.read(fazitPfad)).text.startsWith('# Fazit {#fazit}'),
-      (await fsx.read(fazitPfad)).text.slice(0, 60));
-    ed.set(vorLinks);
     await wait(30);
 
     // Vorschläge leise: kein Markup, keine Knöpfe im Text – nur eine unterstrichene Stelle

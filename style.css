@@ -344,27 +344,3 @@ code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-si
 .md-editor .cm-a-strecke button b { color: var(--yellow); margin-right: .3rem; }
 .md-editor .cm-a-pf { color: var(--muted); }
 .md-editor .cm-a-frage { color: var(--red); font-weight: 700; cursor: help; padding: 0 .25rem; }
-
-/* ---------- Kontextmenü und Fragen-Suche (links.js) ---------- */
-.ctx-menue, .ctx-suche { position: fixed; z-index: 60; background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
-  box-shadow: var(--shadow); font: 13.5px/1.4 system-ui, -apple-system, sans-serif; color: var(--text); }
-.ctx-menue { min-width: 230px; padding: 4px; }
-.ctx-eintrag { display: flex; justify-content: space-between; gap: 1.5rem; width: 100%; border: 0; background: transparent;
-  text-align: left; padding: 5px 10px; border-radius: 6px; font: inherit; color: inherit; cursor: pointer; }
-.ctx-eintrag:hover:not(:disabled), .ctx-eintrag:focus-visible { background: var(--surface); outline: none; }
-.ctx-eintrag:disabled { color: var(--muted); cursor: default; }
-.ctx-eintrag kbd { font: inherit; color: var(--muted); }
-.ctx-eintrag:first-child { font-weight: 600; }
-.ctx-trenner { height: 1px; background: var(--line); margin: 4px 6px; }
-.ctx-hinweis { font-size: .72rem; color: var(--muted); padding: 3px 10px 2px; }
-.ctx-suche { width: min(460px, calc(100vw - 16px)); padding: 6px; }
-.ctx-suche input { width: 100%; border: 1px solid var(--line); border-radius: 7px; padding: 6px 9px; font: inherit; background: var(--bg); color: var(--text); }
-.ctx-suche input:focus { outline: none; border-color: var(--accent); }
-.ctx-liste { max-height: 290px; overflow-y: auto; margin-top: 4px; }
-.ctx-treffer { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; width: 100%; border: 0; background: transparent;
-  text-align: left; padding: 6px 9px; border-radius: 6px; font: inherit; color: inherit; cursor: pointer; }
-.ctx-treffer.aktiv, .ctx-treffer:hover { background: var(--surface); }
-.ctx-titel { flex: 1; }
-.ctx-datei { font-size: .75rem; color: var(--muted); white-space: nowrap; }
-.ctx-gruppe { font-size: .68rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding: 8px 9px 2px; }
-.ctx-leer { color: var(--muted); padding: 8px 9px; }
