@@ -344,3 +344,24 @@ code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-si
 .md-editor .cm-a-strecke button b { color: var(--yellow); margin-right: .3rem; }
 .md-editor .cm-a-pf { color: var(--muted); }
 .md-editor .cm-a-frage { color: var(--red); font-weight: 700; cursor: help; padding: 0 .25rem; }
+
+/* ---------- Fäden: Antworten auf Kommentare, Fragen an Claude ---------- */
+.v-faden { margin-top: 5px; display: flex; flex-direction: column; gap: 4px; }
+.v-beitrag { color: var(--violet); }
+.v-beitrag .v-wer { display: block; font-size: .66rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.v-beitrag.v-wer-ich, .v-beitrag.v-wer-frage { color: var(--text); padding-left: 8px; border-left: 2px solid var(--line); }
+.v-randkarte:not(.v-aktiv):not(:focus-within) .v-btext { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.v-wartet, .karte .wartet { font-size: .75rem; color: var(--orange, #cb4b16); }
+.v-antwort { margin-top: 6px; }
+.v-antw-knopf { border: 0; background: transparent; color: var(--muted); font-size: .8rem; padding: 0; cursor: pointer; }
+.v-antw-knopf:hover { color: var(--text); text-decoration: underline; }
+.v-antw-feld { color: var(--text); background: var(--surface); }
+.v-frage-box { z-index: 7; }
+.md-editor .cm-v-wartet { text-decoration-color: rgba(203, 75, 22, .75); }
+.md-editor .cm-a-band.cm-a-anfrage { color: var(--orange, #cb4b16); background: rgba(203, 75, 22, .07); }
+.md-editor .cm-a-claude { color: var(--violet); }
+.md-editor .cm-a-band .v-faden { margin-top: 4px; }
+.md-editor .cm-a-band .v-antwort textarea { font: 14px/1.45 system-ui, -apple-system, sans-serif; }
+#btn-frage { white-space: nowrap; }
+.md-editor .cm-a-band .v-antwort:not(:focus-within) .v-antw-knopf { opacity: 0; transition: opacity .15s; }
+.md-editor .cm-a-band:hover .v-antw-knopf, .md-editor .cm-a-band.cm-a-anfrage .v-antw-knopf { opacity: 1; }

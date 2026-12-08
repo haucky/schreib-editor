@@ -19,6 +19,10 @@ auf einem lokalen Schreib-Ordner (`CLAUDE.md`, `projekte/<name>/text|notizen`, `
 - **Kommentare ohne Textstelle**: `{>>…<<}` allein in einer Zeile erscheint als Band zwischen den Absätzen
   (× löscht die Zeile, Klick zeigt den Quelltext). `Faden N:` und `Abschnitt:` gelten für den Abschnitt darunter
   (Klammer links); `Faden ?:` ist eine Lücke. Der rote Faden erscheint oben als Strecke 1 → 2 → ? → 3.
+- **Fragen an Claude und Fäden**: Stelle markieren → **❓ Frage** (⌘⇧K) fügt `{==Stelle==}{>>?? Frage<<}` ein,
+  ohne Markierung eine eigene Zeile hinter dem Absatz. Kommentare direkt hintereinander sind ein Faden
+  (`{>>Leser: …<<}{>>deine Antwort<<}{>>Claude: …<<}`), an jedem Kommentar **↩ Antworten**. Wartet ein Faden
+  auf Claude, steht das dabei – im Chat von Claude Code dann `/check`.
 - **Belege aus Zotero-Markierungen**: `((KEY))` → „(vgl. Pearce u. a. 2015, S. 1)“, `((K1; K2))` mehrere
   Stellen, `((@KEY))` Autor im Satz, `„((KEY))“` wörtlich – angezeigt wie im PDF; beim Drüberfahren der
   markierte Originaltext und `zotero://open-pdf/…` direkt zur Stelle. Panel „Zitate“ listet alle Markierungen,

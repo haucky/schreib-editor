@@ -2,12 +2,39 @@
 //   {++neu++}  Einfügung    {--alt--}  Löschung    {~~alt~>neu~~}  Ersetzung
 //   {>>Kommentar<<}         {==markiert==}{>>Kommentar<<}  Kommentar zu einer Stelle
 // Ein Kommentar direkt hinter einem Vorschlag gehört zu ihm (Annehmen/Ablehnen entfernt beides).
+// Mehrere Kommentare direkt hintereinander sind ein Faden (Gespräch):
+//   {>>Leser: Woran machst du das fest?<<}{>>An den Bögen, Kap. 2<<}{>>Claude: Danke – …<<}
+// Wer schreibt, steht am Anfang: Claude: / Leser: / Hinweis: / Abschnitt: / Faden N: → Claude,
+// ?? → Frage der Person an Claude, alles andere → die Person.
 // Innerhalb von HTML-Kommentaren <!-- … --> wird nichts erkannt.
 
 const RE = /\{\+\+([\s\S]*?)\+\+\}|\{--([\s\S]*?)--\}|\{~~([\s\S]*?)~>([\s\S]*?)~~\}|\{>>([\s\S]*?)<<\}|\{==([\s\S]*?)==\}/g;
 const HTML_COMMENT = /<!--[\s\S]*?-->/g;
 
 export const ARTEN = { add: 'Einfügung', del: 'Löschung', sub: 'Ersetzung', comment: 'Kommentar', mark: 'Kommentar' };
+
+const CLAUDE = /^(Claude|Leser|Hinweis|Abschnitt|Faden\s*(\d+|\?))\s*:/i;
+const FRAGE = /^\?\?\s*/;
+
+/** Wer hat einen Kommentar geschrieben? 'claude' | 'frage' (?? der Person an Claude) | 'ich'. */
+export function wer(text) {
+  if (FRAGE.test(text)) return 'frage';
+  return CLAUDE.test(text) ? 'claude' : 'ich';
+}
+
+/** Anzeigetext eines Faden-Beitrags: ohne ?? bzw. ohne „Claude:“. */
+export function beitragText(text) {
+  return text.replace(FRAGE, '').replace(/^Claude\s*:\s*/i, '');
+}
+
+/** Wartet ein Faden auf Claude? Letzter Beitrag ist von der Person und der Faden enthält eine ??-Frage
+ *  oder einen Kommentar von Claude (dann ist der letzte Beitrag eine Antwort darauf). */
+export function wartetAufClaude(faden) {
+  if (!faden?.length) return false;
+  const letzter = faden[faden.length - 1].wer;
+  if (letzter === 'claude') return false;
+  return faden.some((b) => b.wer === 'frage' || b.wer === 'claude');
+}
 
 /** Bereiche von HTML-Kommentaren [[from, to], …]. */
 export function commentRanges(text) {
@@ -53,21 +80,24 @@ export function findCritic(text) {
     item.to = to;
     raw.push(item);
   }
-  // Kommentar direkt hinter einem Vorschlag/einer Markierung anhängen
+  // Kommentar direkt hinter einem Vorschlag/einer Markierung anhängen; weitere direkt dahinter = Antworten (Faden)
   const out = [];
+  const beitrag = (c) => ({ text: c.comment, from: c.from, to: c.to, wer: wer(c.comment) });
   for (const it of raw) {
     const prev = out[out.length - 1];
-    if (it.type === 'comment' && prev && prev.type !== 'comment' && prev.comment === undefined && prev.to === it.from) {
-      prev.comment = it.comment;
-      prev.commentFrom = it.from;
+    if (it.type === 'comment' && prev && prev.to === it.from && (prev.type === 'comment' || prev.faden || prev.comment === undefined)) {
+      if (prev.comment === undefined) { prev.comment = it.comment; prev.commentFrom = it.from; }
+      (prev.faden ||= []).push(beitrag(it));
       prev.to = it.to;
       prev.parts.push(...it.parts);
       continue;
     }
+    if (it.type === 'comment') it.faden = [beitrag(it)];
     out.push(it);
   }
   for (const it of out) {
     it.line = text.slice(0, it.from).split('\n').length;
+    it.wartet = wartetAufClaude(it.faden);
     if (it.type === 'comment') it.block = blockArt(text, it);
   }
   return out;
@@ -79,6 +109,7 @@ export function findCritic(text) {
  *   Faden ?: …                           Lücke im roten Faden (fehlende Brücke)
  *   Abschnitt: …                         Einordnung des Abschnitts darunter
  *   Hinweis: … / Leser: … / sonst        steht nur an dieser Stelle
+ *   ?? …                                 Frage der Person an Claude (beantwortet mit /check)
  * Liefert { art, nr, text, kurz, bereich } oder null. bereich = gilt für die Zeilen darunter.
  */
 function blockArt(text, it) {
@@ -86,7 +117,8 @@ function blockArt(text, it) {
   let le = text.indexOf('\n', it.to);
   if (le < 0) le = text.length;
   if (text.slice(ls, it.from).trim() || text.slice(it.to, le).trim()) return null;
-  const m = /^(Faden\s*(\d+|\?)|Abschnitt|Hinweis|Leser)\s*:\s*/i.exec(it.comment);
+  if (FRAGE.test(it.comment)) return { art: 'anfrage', text: beitragText(it.comment), kurz: '', bereich: false };
+  const m = /^(Faden\s*(\d+|\?)|Abschnitt|Hinweis|Leser|Claude)\s*:\s*/i.exec(it.comment);
   const kopf = m ? m[1].toLowerCase() : '';
   const rest = m ? it.comment.slice(m[0].length) : it.comment;
   const kurz = rest.split(/\s+[–—-]\s+/)[0];
@@ -97,6 +129,7 @@ function blockArt(text, it) {
   }
   if (kopf === 'abschnitt') return { art: 'abschnitt', text: rest, kurz, bereich: true };
   if (kopf === 'hinweis') return { art: 'hinweis', text: rest, kurz, bereich: false };
+  if (kopf === 'claude') return { art: 'claude', text: rest, kurz, bereich: false };
   return { art: 'leser', text: m ? rest : it.comment, kurz, bereich: false, praefix: !!m };
 }
 
@@ -137,4 +170,23 @@ export function rejectAll(text) {
     pos = it.to;
   }
   return out + text.slice(pos);
+}
+
+/** Zeichen, die einen Kommentar beenden würden, entschärfen. */
+export const kommentarSauber = (t) => t.replace(/<<\}/g, '<< }').replace(/\n+/g, ' ').trim();
+
+/** Einfügung { from, to, insert } für eine Frage an Claude: mit Auswahl als {==Stelle==}{>>?? Frage<<},
+ *  sonst als eigene Zeile hinter dem Absatz, in dem `pos` steht. */
+export function frageEinfuegen(text, from, to, frage) {
+  const kom = `{>>?? ${kommentarSauber(frage)}<<}`;
+  if (to > from) {
+    const sel = text.slice(from, to);
+    // Auswahl, die selbst CriticMarkup enthält oder Absätze überspannt: Frage dahinter anhängen
+    if (/\{(\+\+|--|~~|==|>>)|\n\s*\n/.test(sel)) return { from: to, to, insert: kom };
+    return { from, to, insert: `{==${sel}==}${kom}` };
+  }
+  let ende = text.indexOf('\n\n', from);
+  if (ende < 0) ende = text.length;
+  while (ende > 0 && text[ende - 1] === '\n') ende--;
+  return { from: ende, to: ende, insert: `\n\n${kom}` };
 }

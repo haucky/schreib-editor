@@ -48,6 +48,37 @@ export async function run({ S, save, poll, openFile, renderPanel, fsx }) {
     ed.set(vorWeg);
     await wait(30);
 
+    // Fragen an Claude und Fäden
+    ed.view.dispatch({ selection: { anchor: 0 }, effects: ed.view.constructor.scrollIntoView(ed.value.indexOf('{>>??'), { y: 'center' }) });
+    const anfrage = await until(() => dom.querySelector('.cm-a-band.cm-a-anfrage'));
+    check('Frage an Claude als Band', anfrage && anfrage.textContent.includes('Überleitung') && anfrage.textContent.includes('/check')
+      && !dom.textContent.includes('{>>??'), anfrage?.textContent);
+    const knopf = anfrage?.querySelector('.v-antw-knopf');
+    knopf?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    const feld = await until(() => dom.querySelector('.cm-a-anfrage .v-antw-feld'));
+    if (feld) {
+      feld.value = 'Gemeint ist das Fazit von Kap. 3';
+      feld.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    }
+    await wait(30);
+    check('Antwort hängt am Faden', ed.value.includes('{>>?? Reicht das als Überleitung zum Fazit, oder fehlt noch ein Satz?<<}{>>Gemeint ist das Fazit von Kap. 3<<}'),
+      ed.value.slice(ed.value.indexOf('{>>??'), ed.value.indexOf('{>>??') + 140));
+    const satz = 'die anderen holten erst mit der Zeit auf';
+    const si = ed.value.indexOf(satz);
+    ed.view.dispatch({ selection: { anchor: si, head: si + satz.length } });
+    ed.frage();
+    const box = await until(() => document.querySelector('.v-frage-box textarea'));
+    if (box) {
+      box.value = 'Stimmt das so?';
+      box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    }
+    await wait(30);
+    check('Frage an markierter Stelle', ed.value.includes(`{==${satz}==}{>>?? Stimmt das so?<<}`), ed.value.slice(si - 10, si + 90));
+    ed.set(vorWeg);
+    document.getElementById('scroller').scrollTop = 0;
+    ed.view.dispatch({ effects: ed.view.constructor.scrollIntoView(0) });
+    await wait(60);
+
     // Vorschläge leise: kein Markup, keine Knöpfe im Text – nur eine unterstrichene Stelle
     const anker = () => [...dom.querySelectorAll('.cm-v-anker')].find((x) => x.textContent === 'Langzeitstudie');
     check('Vorschlag leise im Text', anker() && !dom.textContent.includes('{~~') && !dom.querySelector('.cm-crit-new'),

@@ -9,7 +9,7 @@
 // tippst, ändert sofort den Vorschlag in der Datei – „Annehmen“ übernimmt dann deine Fassung.
 // Der Text drumherum bleibt jederzeit editierbar; der Prüfmodus bleibt dabei an seiner Stelle.
 import { StateField, StateEffect, EditorView, Decoration, WidgetType, ViewPlugin } from './vendor/codemirror.js';
-import { findCritic, resolveChange, ARTEN } from './critic.js';
+import { findCritic, resolveChange, ARTEN, beitragText, frageEinfuegen, kommentarSauber } from './critic.js';
 
 export const setModus = StateEffect.define();    // 'lesen' | 'pruefen'
 export const setAnsicht = StateEffect.define();  // 'original' | 'vorschlag'
@@ -61,8 +61,121 @@ const part = (it, kind) => it.parts.find((p) => p.kind === kind);
 
 const BLOCK = {
   faden: ['🧵', 'Roter Faden'], luecke: ['?', 'Lücke im roten Faden'], abschnitt: ['💬', 'Zum Abschnitt'],
-  hinweis: ['💡', 'Hinweis'], leser: ['💬', 'Leser'],
+  hinweis: ['💡', 'Hinweis'], leser: ['💬', 'Leser'], anfrage: ['❓', 'Frage an Claude'], claude: ['✳︎', 'Claude'],
 };
+
+/* ---------- Fäden: Antworten auf Kommentare, Fragen an Claude ---------- */
+
+const WER = { claude: 'Claude', frage: 'Du · Frage an Claude', ich: 'Du' };
+const HINWEIS_CHECK = 'Wartet auf Claude – im Chat „/check“ schreiben';
+
+/** Eintrag (Stelle oder Abschnitts-Kommentar), der bei `from` beginnt – frisch aus dem aktuellen Stand. */
+function itemBei(state, from) {
+  const g = state.field(geparst);
+  return g.stellen.find((x) => x.from === from) || g.bloecke.find((x) => x.from === from) || null;
+}
+
+/** Beiträge eines Fadens (ab `ab`) und ggf. „wartet auf Claude“. */
+function fadenDOM(it, ab = 0) {
+  const wrap = el('div', 'v-faden');
+  (it.faden || []).slice(ab).forEach((b) => {
+    const d = el('div', `v-beitrag v-wer-${b.wer}`);
+    d.append(el('span', 'v-wer', WER[b.wer]), el('span', 'v-btext', beitragText(b.text)));
+    wrap.append(d);
+  });
+  if (it.wartet) wrap.append(el('div', 'v-wartet', HINWEIS_CHECK));
+  return wrap;
+}
+
+/** Knopf „Antworten“ (Faden) bzw. „Frage an Claude“ (Vorschlag ohne Kommentar) mit Eingabefeld.
+ *  Die Antwort kommt als {>>…<<} direkt hinter den Faden, eine Frage als {>>?? …<<}. */
+function antwortDOM(view, from, hatFaden) {
+  const box = el('div', 'v-antwort');
+  const knopf = el('button', 'v-antw-knopf', hatFaden ? '↩ Antworten' : '❓ Frage an Claude');
+  knopf.title = hatFaden ? 'Auf diesen Kommentar antworten – Claude reagiert bei „/check“' : 'Claude zu diesem Vorschlag fragen';
+  const oeffnen = () => {
+    box.replaceChildren();
+    const ta = el('textarea', 'v-neu v-antw-feld');
+    ta.rows = 1; ta.spellcheck = true; ta.lang = 'de';
+    ta.placeholder = hatFaden ? 'Deine Antwort … (Enter speichert, Esc bricht ab)' : 'Deine Frage … (Enter speichert)';
+    const senden = () => {
+      const t = kommentarSauber(ta.value);
+      const it = itemBei(view.state, from);
+      if (!t || !it) return;
+      const insert = hatFaden ? `{>>${t}<<}` : `{>>?? ${t}<<}`;
+      view.dispatch({ changes: { from: it.to, insert }, userEvent: 'input.antwort' });
+      view.dom.dispatchEvent(new CustomEvent('vorschlaege-hinweis', { bubbles: true, detail: 'Gespeichert – Claude antwortet, wenn du im Chat „/check“ schreibst.' }));
+      view.focus();
+    };
+    ta.addEventListener('input', () => autoHoehe(ta));
+    ta.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); senden(); }
+      else if (e.key === 'Escape') { e.preventDefault(); box.replaceChildren(knopf); view.focus(); }
+    });
+    ta.addEventListener('mousedown', (e) => e.stopPropagation());
+    box.append(ta);
+    requestAnimationFrame(() => { autoHoehe(ta); ta.focus(); });
+  };
+  knopf.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); oeffnen(); });
+  box.append(knopf);
+  return box;
+}
+
+/** Frage an Claude stellen: kleines Feld an der Auswahl. Mit Auswahl → {==Stelle==}{>>?? Frage<<},
+ *  ohne → eigene Zeile hinter dem Absatz. Beantwortet wird sie im Chat mit „/check“. */
+export function frageStellen(view) {
+  const { from, to } = view.state.selection.main;
+  const auswahl = view.state.doc.sliceString(from, to);
+  const layer = view.dom.querySelector('.v-layer');
+  if (!layer) return false;
+  layer.querySelector('.v-frage-box')?.remove();
+  const box = view.dom.getBoundingClientRect();
+  const c = view.coordsAtPos(to) || view.coordsAtPos(from);
+  const d = el('div', 'v-karte v-popover v-frage-box');
+  const kopf = el('div', 'v-kopf');
+  kopf.append(el('span', 'v-art', 'Frage an Claude'));
+  d.append(kopf);
+  if (auswahl.trim()) d.append(el('div', 'v-zitat', `„${auswahl.length > 140 ? auswahl.slice(0, 140) + ' …' : auswahl}“`));
+  const ta = el('textarea', 'v-neu v-antw-feld');
+  ta.rows = 2; ta.spellcheck = true; ta.lang = 'de';
+  ta.placeholder = 'Deine Frage – Claude antwortet hier, wenn du im Chat „/check“ schreibst';
+  const kn = el('div', 'v-knoepfe');
+  const ok = el('button', 'v-ja', 'Fragen'); ok.title = 'Enter';
+  const ab = el('button', '', 'Abbrechen'); ab.title = 'Esc';
+  kn.append(ok, ab);
+  d.append(ta, kn);
+  const zu = () => { d.remove(); document.removeEventListener('mousedown', aussen, true); view.focus(); };
+  const aussen = (e) => { if (!d.contains(e.target)) zu(); };
+  const senden = () => {
+    const frage = ta.value.trim();
+    if (!frage) return;
+    const text = view.state.doc.toString();
+    // Text hat sich inzwischen geändert (z. B. von Claude)? Dann ohne Markierung hinter den Absatz am Cursor.
+    const gleich = text.slice(from, to) === auswahl;
+    const pos = gleich ? from : view.state.selection.main.head;
+    const ch = frageEinfuegen(text, pos, gleich ? to : pos, frage);
+    view.dispatch({ changes: ch, userEvent: 'input.frage' });
+    view.dom.dispatchEvent(new CustomEvent('vorschlaege-hinweis', { bubbles: true, detail: 'Frage gespeichert – im Chat „/check“ schreiben, dann antwortet Claude hier.' }));
+    zu();
+  };
+  ok.addEventListener('click', senden);
+  ab.addEventListener('click', zu);
+  ta.addEventListener('input', () => autoHoehe(ta));
+  ta.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); senden(); }
+    else if (e.key === 'Escape') { e.preventDefault(); zu(); }
+  });
+  const w = Math.min(340, box.width - 16);
+  d.style.width = w + 'px';
+  d.style.left = Math.max(0, Math.min((c ? c.left : box.left) - box.left - 20, box.width - w)) + 'px';
+  d.style.top = ((c ? c.bottom : box.top) - box.top + 8) + 'px';
+  layer.append(d);
+  setTimeout(() => document.addEventListener('mousedown', aussen, true));
+  requestAnimationFrame(() => { autoHoehe(ta); ta.focus(); });
+  return true;
+}
 
 /** Zeilen [von, bis], für die ein Abschnitts-Kommentar gilt: bis zur nächsten Überschrift gleicher oder höherer
  *  Ebene bzw. bis zum nächsten Kommentar derselben Art (Faden endet auch an einer Lücke). */
@@ -107,7 +220,7 @@ function entferneZeile(view, from) {
 }
 
 class BandWidget extends WidgetType {
-  constructor(it) { super(); this.from = it.from; this.b = it.block; this.roh = it.comment; }
+  constructor(it) { super(); this.from = it.from; this.b = it.block; this.it = it; this.roh = (it.faden || []).map((x) => x.text).join('\u0000') + it.wartet; }
   eq(o) { return o.from === this.from && o.roh === this.roh; }
   toDOM(view) {
     const { art, nr, text } = this.b;
@@ -125,8 +238,11 @@ class BandWidget extends WidgetType {
     if (teile.length > 1) { const b = document.createElement('b'); b.textContent = teile[0]; t.append(b, teile.slice(1).join('')); }
     else t.textContent = text;
     body.append(kopf, t);
+    if ((this.it.faden || []).length > 1 || this.it.wartet) body.append(fadenDOM(this.it, 1));
+    body.append(antwortDOM(view, this.from, true));
     body.title = 'Klicken zum Bearbeiten';
     body.addEventListener('mousedown', (e) => {
+      if (e.target.closest('.v-antwort')) return;
       e.preventDefault();
       view.dispatch({ selection: { anchor: this.from + 3 } });
       view.focus();
@@ -190,6 +306,7 @@ class PunktWidget extends WidgetType {
     s.className = `cm-v-punkt cm-v-punkt-${this.art}${this.aktiv ? ' cm-v-offen' : ''}`;
     s.dataset.vfrom = String(this.from);
     if (this.art === 'kom') s.textContent = '💬';
+    if (this.art === 'frage') { s.textContent = '❓'; s.classList.add('cm-v-punkt-kom'); }
     if (this.titel) s.title = this.titel;
     return s;
   }
@@ -240,7 +357,10 @@ function baue(state) {
     }
     const istAkt = !!akt && akt.from === it.from;
     const offen = istAkt ? ' cm-v-offen' : '';
-    if (it.type === 'comment') { ersetze(it.from, it.to, new PunktWidget('kom', it.from, istAkt, it.comment)); continue; }
+    if (it.type === 'comment') {
+      ersetze(it.from, it.to, new PunktWidget(it.faden?.[0]?.wer === 'frage' ? 'frage' : 'kom', it.from, istAkt, it.comment));
+      continue;
+    }
     const P = { old: part(it, 'old'), neu: part(it, 'new'), marked: part(it, 'marked') };
 
     if (v.modus === 'pruefen' && istAkt) {
@@ -255,7 +375,7 @@ function baue(state) {
     }
     if (it.type === 'mark') {
       hide(it.from, P.marked.from);
-      mark(P.marked.from, P.marked.to, 'cm-v-anker cm-v-kom' + offen, it.from);
+      mark(P.marked.from, P.marked.to, 'cm-v-anker cm-v-kom' + (it.wartet ? ' cm-v-wartet' : '') + offen, it.from);
       hide(P.marked.to, it.to);
     } else if (it.type === 'sub') {
       const zeig = vorschau ? P.neu : P.old;
@@ -380,7 +500,9 @@ function karteInhalt(view, it, opts) {
   }
   k.replaceChildren();
   const kopf = el('div', 'v-kopf');
-  kopf.append(el('span', 'v-art', it.type === 'mark' ? 'Kommentar' : ARTEN[it.type]), el('span', 'v-zeile', `Zeile ${it.line}`));
+  const art = it.faden?.[0]?.wer === 'frage' && (it.type === 'mark' || it.type === 'comment') ? 'Frage an Claude'
+    : it.type === 'mark' ? 'Kommentar' : ARTEN[it.type];
+  kopf.append(el('span', 'v-art', art), el('span', 'v-zeile', `Zeile ${it.line}`));
   if (opts.schliessen) {
     const x = el('button', 'v-x', '×'); x.title = 'Schließen (Esc)';
     x.onclick = () => view.dispatch({ effects: setAktiv.of(null) });
@@ -407,7 +529,7 @@ function karteInhalt(view, it, opts) {
     k.append(ta);
     requestAnimationFrame(() => autoHoehe(ta));
   }
-  if (it.comment) k.append(el('div', 'v-kom', it.comment));
+  if (it.faden) k.append(fadenDOM(it));
 
   const kn = el('div', 'v-knoepfe');
   if (it.type === 'add' || it.type === 'del' || it.type === 'sub') {
@@ -422,6 +544,7 @@ function karteInhalt(view, it, opts) {
     kn.append(ok);
   }
   k.append(kn);
+  k.append(antwortDOM(view, it.from, !!it.faden));
   return k;
 }
 

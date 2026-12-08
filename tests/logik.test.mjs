@@ -62,4 +62,23 @@ assert.equal(P.findeAnker('x\n# Hintergrund {#sec:hintergrund}\n', 'sec:hintergr
 assert.deepEqual([...P.bibKeys('@article{a1,\n x\n}\n@book{b2,\n}')], ['a1', 'b2']);
 assert.equal(P.parseYamlFlat('titel: "A \\"B\\""\nabgabe: ""\n# x: y\n').titel, 'A "B"');
 assert.equal(P.tageBis('2026-12-11', new Date(2026, 11, 1)), 10);
+// Fäden und Fragen an Claude
+const { wer, wartetAufClaude, frageEinfuegen } = await import(base + 'critic.js');
+assert.equal(wer('?? Warum?'), 'frage');
+assert.equal(wer('Leser: hm'), 'claude');
+assert.equal(wer('Claude: weil'), 'claude');
+assert.equal(wer('Faden 2: x'), 'claude');
+assert.equal(wer('meine Notiz'), 'ich');
+const ft = 'a {==x==}{>>?? warum<<}{>>Claude: weil<<} b {~~c~>d~~}{>>Leser: wieso?<<}{>>darum<<}\n\n{>>?? frei<<}\n\n{>>meine Notiz<<}\n';
+const fi = findCritic(ft);
+assert.deepEqual(fi.map((i) => [i.type, i.wartet, i.faden?.length]), [['mark', false, 2], ['sub', true, 2], ['comment', true, 1], ['comment', false, 1]]);
+assert.equal(fi[1].comment, 'Leser: wieso?');
+assert.equal(fi[2].block.art, 'anfrage');
+assert.equal(wartetAufClaude([{ wer: 'ich' }]), false);
+assert.equal(apply(ft, resolveChange(ft, fi[0], false)).startsWith('a x b'), true);   // Erledigt: ganzer Faden weg
+const fe = (t, a, b, q) => apply(t, frageEinfuegen(t, a, b, q));
+assert.equal(fe('Ein Satz hier.', 4, 8, 'Was?'), 'Ein {==Satz==}{>>?? Was?<<} hier.');
+assert.equal(fe('Eins\nzwei\n\nDrei', 2, 2, 'Q'), 'Eins\nzwei\n\n{>>?? Q<<}\n\nDrei');
+assert.equal(fe('a {++b++} c', 0, 11, 'Q'), 'a {++b++} c{>>?? Q<<}');
+assert.equal(fe('x', 0, 0, 'mit <<} drin'), 'x\n\n{>>?? mit << } drin<<}');
 console.log('alle Tests ok');

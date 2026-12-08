@@ -5,7 +5,7 @@
 import { fsx, memRoot } from './fs.js';
 import { DEMO_FILES } from './demo.js';
 import { createEditor } from './editor.js';
-import { findCritic, ARTEN } from './critic.js';
+import { findCritic, ARTEN, beitragText } from './critic.js';
 import {
   WELLEN, parseYamlFlat, projektWelle, dateiWelle, welleChange, umfangWoerter, woerter, codesIn, bibKeys,
   outline, canMove, moveSection, tageBis, findeAnker, STANDARD_PRAEFIX, wert,
@@ -516,6 +516,7 @@ function renderPanel() {
 function renderVorschlagSteuerung(n) {
   const pruefen = S.editor?.modus === 'pruefen';
   $('v-steuerung').hidden = !S.file || (!n && !pruefen);
+  $('btn-frage').hidden = !S.file;
   for (const b of document.querySelectorAll('[data-ansicht]')) b.setAttribute('aria-pressed', String(b.dataset.ansicht === S.ansicht));
   const btn = $('btn-pruefen');
   btn.textContent = pruefen ? 'Prüfen beenden' : `Prüfen (${n})`;
@@ -573,12 +574,14 @@ function renderVorschlaege(body, items) {
         : it.type === 'add' ? `<span class="neu">${esc(it.newText)}</span>`
           : it.type === 'del' ? `<span class="alt">${esc(it.oldText)}</span>`
             : it.type === 'mark' ? `„${esc(it.oldText)}“` : '';
-      const kom = it.comment ? `<div class="kom">💬 ${esc(it.comment)}</div>` : '';
+      const WER = { claude: 'Claude', frage: '❓ Du', ich: 'Du' };
+      const kom = (it.faden || []).map((b) => `<div class="kom kom-${b.wer}"><b>${WER[b.wer]}:</b> ${esc(beitragText(b.text))}</div>`).join('')
+        + (it.wartet ? '<div class="wartet">Wartet auf Claude – im Chat „/check“</div>' : '');
       const aktionen = ['add', 'del', 'sub'].includes(it.type)
         ? `<button class="ja" data-act="ja" data-i="${i}">✓ Annehmen</button><button class="nein" data-act="nein" data-i="${i}">✗ Ablehnen</button>`
         : `<button data-act="nein" data-i="${i}">Erledigt</button>`;
       return `<div class="karte" data-i="${i}">
-        <div class="karte-kopf"><span class="art">${ARTEN[it.type]}</span><span>Zeile ${it.line}</span></div>
+        <div class="karte-kopf"><span class="art">${it.faden?.[0]?.wer === 'frage' && !['add', 'del', 'sub'].includes(it.type) ? 'Frage an Claude' : ARTEN[it.type]}</span><span>Zeile ${it.line}</span></div>
         ${inhalt ? `<div>${inhalt}</div>` : ''}${kom}
         <div class="karte-aktionen">${aktionen}</div></div>`;
     }).join('');
@@ -685,6 +688,8 @@ function wireUi() {
       renderPanel();
     });
   }
+  $('btn-frage').addEventListener('mousedown', (e) => e.preventDefault());   // Auswahl im Editor behalten
+  $('btn-frage').addEventListener('click', () => { if (S.file) S.editor.frage(); });
   $('btn-pruefen').addEventListener('click', () => {
     if (S.editor.modus === 'pruefen') S.editor.pruefen(false);
     else if (!S.editor.pruefen(true)) toast('Keine offenen Vorschläge in dieser Datei.');

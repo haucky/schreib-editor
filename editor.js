@@ -12,7 +12,7 @@ import {
 } from './vendor/codemirror.js';
 import { smartTypography } from './typography.js';
 import { findCritic, resolveChange } from './critic.js';
-import { vorschlaege, vorschlaegeIn, verborgen, startePruefen, beendePruefen, setAnsicht, vState, aktivesItem } from './vorschlaege.js';
+import { vorschlaege, vorschlaegeIn, verborgen, startePruefen, beendePruefen, setAnsicht, vState, aktivesItem, frageStellen } from './vorschlaege.js';
 import { WELLEN, belegeIn, belegText, STANDARD_PRAEFIX } from './projekt.js';
 
 const markdownLang = new LanguageSupport(new Language(defineLanguageFacet(), markdownParser.configure([GFM]), [], 'markdown'));
@@ -407,6 +407,7 @@ export function createEditor(opts) {
       { key: 'Mod-i', run: toggleMark('*') },
       { key: 'Mod-s', run: () => { opts.save?.(); return true; }, preventDefault: true },
       { key: 'Alt-Enter', run: atCursor(true) },
+      { key: 'Mod-Shift-k', run: (v) => frageStellen(v), preventDefault: true },
       { key: 'Alt-Backspace', run: atCursor(false) },
     ])),
     keymap.of([...defaultKeymap, ...historyKeymap]),
@@ -451,6 +452,8 @@ export function createEditor(opts) {
       view.dispatch({ ...view.state.replaceSelection(text), scrollIntoView: true, userEvent: 'input' });
     },
     resolve(pos, accept) { return resolveAt(view, pos, accept); },
+    /** Frage an Claude an der Auswahl stellen (⌘⇧K). */
+    frage() { view.focus(); return frageStellen(view); },
     /** Prüfmodus an/aus; liefert false, wenn es nichts zu prüfen gibt. */
     pruefen(an) { return an ? startePruefen(view) : beendePruefen(view); },
     get modus() { return view.state.field(vState).modus; },
